@@ -585,7 +585,6 @@ form > small { display: block; margin-top: 10px; }
   .data-table td:first-child { grid-column: 1 / -1; margin-bottom: 3px; }
   .data-table td:not(:first-child) { font-size: 12px; }
   .jobs-table td:last-child { justify-self: end; }
-  .resource-table td:last-child { grid-column: 1 / -1; }
 }
 
 .site-icon { position: relative; display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; color: var(--muted); }
@@ -606,7 +605,6 @@ form > small { display: block; margin-top: 10px; }
 .profile-form .notice-inline { margin: 0 0 12px; }
 @media (max-width: 680px) {
   .resource-author { max-width: 100%; }
-  .resource-table td:last-child { grid-column: auto; justify-self: end; }
 }
 
 /* Dark mode keeps large surfaces neutral and uses purple for actions and selection. */

@@ -1,14 +1,14 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
 import { Tabs } from '@base-ui/react/tabs';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
-import SiteIcon from '@/components/site-icon';
 import MemberStack from '@/components/member-stack';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
+import ResourceBoard from '@/components/resource-board';
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
@@ -61,7 +61,7 @@ export default function Home(){
  const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
  const [docCategory, setDocCategory] = useState<ReturnType<typeof resourceCategory>>('기타');
  const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
- const [resourceView, setResourceView] = useState<'links' | 'files'>('links');
+ const [uploadOpen, setUploadOpen] = useState(false);
  const [signingOut, setSigningOut] = useState(false);
  const modalBusy = busy || signingOut;
  const { profiles, refreshProfiles } = useWorkspaceProfiles(workspace?.id, page);
@@ -200,7 +200,6 @@ export default function Home(){
      if (modal === 'scrum') setPlanView('scrum');
      if (modal === 'resource') {
        data.subject = resourceCategory(data.subject);
-       setResourceView('links');
      }
      if (modal === 'document') {
        const id = uid();
@@ -351,7 +350,7 @@ export default function Home(){
    return profiles?.get(entry.created_by)?.display_name || entry.data.author || '스터디 멤버';
  }
 
- function chatAuthor(entry: Entry) {
+ function entryAuthor(entry: Entry) {
    return { name: authorName(entry), avatarUrl: profiles?.get(entry.created_by)?.avatar_url };
  }
 
@@ -363,10 +362,10 @@ export default function Home(){
  }
 
  const attachList = (parent: string) => <div className="attachments">
-   {of('attachment').filter(entry => entry.data.parent === parent && (parent !== 'library' || matchesCategoryFilter(entry))).reverse().map(entry =>
+   {of('attachment').filter(entry => entry.data.parent === parent).reverse().map(entry =>
      <button className="file-row" key={entry.id} onClick={() => void download(entry)}>
        <FileText size={17} />
-       <span>{entry.title}<small>{parent === 'library' ? resourceCategory(entry.data.category) : entry.data.category} · v{entry.data.version} · {(Number(entry.data.size)/1024).toFixed(0)} KB{parent === 'library' && ' · 올린 사람 ' + authorName(entry)}</small></span>
+       <span>{entry.title}<small>{entry.data.category} · v{entry.data.version} · {(Number(entry.data.size)/1024).toFixed(0)} KB</small></span>
        <Download size={16} />
      </button>
    )}
@@ -390,9 +389,7 @@ export default function Home(){
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
   const action = pageActions[page];
-  const resources = of('resource');
-  const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
-  const visibleLinks = resources.filter(matchesCategoryFilter);
+  const libraryItems = items.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
   const visibleDocs = docs.filter(matchesCategoryFilter);
   const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -431,7 +428,6 @@ export default function Home(){
     else {
       if (entry.kind === 'scrum') setPlanView('scrum');
       if (entry.kind === 'task') setPlanView('board');
-      if (entry.kind === 'resource') setResourceView('links');
       if (entry.kind === 'message') setChatRoom(roomOf(entry));
       navigate(activityPages[entry.kind] ?? 'home');
     }
@@ -548,6 +544,7 @@ export default function Home(){
             <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
               {['전체', ...(page === 'jobs' ? jobStatuses : resourceCategories)].map(value => <option key={value}>{value}</option>)}
             </select>
+            {page === 'resources' && <button className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(!uploadOpen)}><Folder size={16} />파일 올리기</button>}
           </div>}
 
         {page === 'jobs' && <section className="panel list-panel">
@@ -642,26 +639,10 @@ export default function Home(){
         </div>}
 
         {page === 'resources' && <>
-          <div className="section-controls"><div className="segmented" aria-label="자료 종류">
-            <button aria-pressed={resourceView === 'links'} onClick={() => setResourceView('links')}><Link2 size={16} />공유 링크 <span className="count">{resources.length}</span></button>
-            <button aria-pressed={resourceView === 'files'} onClick={() => setResourceView('files')}><Folder size={16} />공유 파일 <span className="count">{libraryFiles.length}</span></button>
-          </div></div>
-          {resourceView === 'links' ? <section className="panel list-panel">
-            <div className="table-scroll"><table className="data-table resource-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">자료명</th><th role="columnheader" scope="col">구분</th><th role="columnheader" scope="col">올린 사람</th><th role="columnheader" scope="col">등록일</th><th role="columnheader" scope="col"><span className="sr-only">링크</span></th></tr></thead>
-              <tbody role="rowgroup">{visibleLinks.slice().reverse().map(resource => <tr role="row" key={resource.id}>
-                <td role="cell"><div className="row-identity"><SiteIcon url={resource.data.url} /><span><strong>{resource.title}</strong>{resource.data.note && <small>{resource.data.note}</small>}</span></div></td>
-                <td role="cell"><span className="pill">{resourceCategory(resource.data.subject)}</span></td>
-                <td role="cell"><span className="resource-author" title={authorName(resource)}><ProfileAvatar name={authorName(resource)} src={profiles?.get(resource.created_by)?.avatar_url} /><span>{authorName(resource)}</span></span></td>
-                <td role="cell">{new Date(resource.created_at).toLocaleDateString('ko-KR')}</td>
-                <td role="cell">{safeUrl(resource.data.url) && <a className="text-button" href={safeUrl(resource.data.url)} target="_blank" rel="noreferrer">자료 열기 <ArrowUpRight size={15} /></a>}</td>
-              </tr>)}</tbody>
-            </table></div>
-            {!visibleLinks.length && <Empty text={resources.length ? '조건에 맞는 링크가 없어요.' : '아직 공유한 링크가 없어요.'} />}
-          </section> : <section className="panel file-panel">
-            <div className="panel-head"><h3><Folder size={18} />공유 파일</h3></div>
-            {uploadForm}{attachList('library')}
-            {!libraryFiles.some(matchesCategoryFilter) && <Empty text={libraryFiles.length ? '조건에 맞는 파일이 없어요.' : '아직 업로드한 파일이 없어요.'} />}
-          </section>}
+          {uploadOpen && uploadForm}
+          <ResourceBoard entries={libraryItems.filter(matchesCategoryFilter)} categories={resourceCategories.filter(category => filter === '전체' || category === filter)}
+            currentUserId={user?.id ?? 'demo'} authorOf={entryAuthor} onDownload={file => void download(file)}
+            onMove={(link, category) => void update(link, { ...link.data, subject: category })} />
         </>}
 
         {page === 'documents' && (selected ? <div className="document-layout">
@@ -700,7 +681,7 @@ export default function Home(){
         </section>)}
 
         {page === 'chat' && <Chat rooms={rooms} room={activeRoom} messages={messages.filter(message => roomOf(message) === activeRoom.id)}
-          unread={unread} currentUserId={user?.id ?? 'demo'} status={demo ? '로컬 데모' : live ? '실시간 채팅' : '연결 중…'} authorOf={chatAuthor}
+          unread={unread} currentUserId={user?.id ?? 'demo'} status={demo ? '로컬 데모' : live ? '실시간 채팅' : '연결 중…'} authorOf={entryAuthor}
           scope={workspace?.id ?? 'demo'} drafts={drafts.current}
           onSelect={setChatRoom} onCreateRoom={createRoom} onRenameRoom={renameRoom} onDeleteRoom={deleteRoom} onSend={send} />}
 
@@ -720,7 +701,7 @@ export default function Home(){
         </div>}
       </main>
     </div>
- {incoming && <ChatNotice message={incoming} author={chatAuthor(incoming)} roomName={rooms.find(room => room.id === roomOf(incoming))?.name ?? '새 채팅방'}
+ {incoming && <ChatNotice message={incoming} author={entryAuthor(incoming)} roomName={rooms.find(room => room.id === roomOf(incoming))?.name ?? '새 채팅방'}
    onOpen={() => { setModal(null); openEntry(incoming); setIncoming(null); }} paused={!pageVisible} onClose={() => setIncoming(null)} />}
  {notice&&<div role="status" className="toast">{notice}<button aria-label="알림 닫기" onClick={()=>setNotice('')}><X size={16}/></button></div>}
  {modal && <div className="modal-overlay" onClick={() => { if (!modalBusy) setModal(null); }}>

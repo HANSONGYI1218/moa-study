@@ -313,8 +313,9 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   font-size: 12px;
 }
 .page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 19px; }
-.page-heading h2 { font-size: 23px; font-weight: 800; }
+.page-heading h1 { font-size: 23px; font-weight: 800; }
 .page-heading p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.page-heading > .button { flex-shrink: 0; }
 .date-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; margin-top: 5px; }
 
 .panel, .messenger { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
@@ -570,9 +571,9 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   .workspace-heading p { font-size: 10px; }
   .heading-icon { width: 37px; height: 37px; border-radius: 8px; }
   .heading-icon svg { width: 23px; height: 23px; }
-  .workspace-heading .button { padding: 8px; font-size: 12px; }
+  .workspace-heading .button, .page-heading .button { padding: 8px; font-size: 12px; }
   .content { padding: 15px 11px 28px; }
-  .page-heading h2 { font-size: 20px; }
+  .page-heading h1 { font-size: 20px; }
   .page-heading p { font-size: 12px; }
   .date-label { display: none; }
   .panel { padding: 14px; }

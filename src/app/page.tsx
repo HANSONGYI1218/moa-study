@@ -390,6 +390,9 @@ export default function Home(){
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
   const action = pageActions[page];
+  const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
+    <Plus size={17} aria-hidden="true" />{action.label}
+  </button>;
   const resources = of('resource');
   const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
   const visibleLinks = resources.filter(matchesCategoryFilter);
@@ -540,19 +543,20 @@ export default function Home(){
           </button>
         </div>
       </header>
-      <section className="workspace-header">
+      {page === 'home' && <section className="workspace-header">
         <div className="workspace-heading">
           <div className="workspace-heading-copy">
             <span className="heading-icon"><Clover size={30} /></span>
             <div><h1>{spaceName}</h1><p>취업 준비 · 영어 · AWS SAA · CKA</p></div>
           </div>
-          {action && <button className="button" onClick={() => open(action.kind)}><Plus size={17} />{action.label}</button>}
+          {actionButton}
         </div>
-      </section>
+      </section>}
       <main className="content">
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('connection')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
         {page !== 'home' && <div className="page-heading">
-          <div><h2>{currentPage[1]}</h2><p>{pageDescriptions[page]}</p></div>
+          <div><h1>{currentPage[1]}</h1><p>{pageDescriptions[page]}</p></div>
+          {actionButton}
         </div>}
 
         {page === 'home' && <HomeDashboard

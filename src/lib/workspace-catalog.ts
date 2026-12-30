@@ -81,19 +81,31 @@ export function useWorkspaceCatalog(workspaceId: string | undefined, page: strin
   }, [page, refreshProfiles]);
 
   async function addCategory(name: string) {
+    const existing = customCategories.find(option => option.toLowerCase() === name.toLowerCase());
+    if (existing) return existing;
     if (!supabase) {
       const names = [...demoCategories, name];
       setDemoCategories(names);
       try { localStorage.setItem(demoCategoriesKey, JSON.stringify(names)); } catch { /* Keep this session usable. */ }
-      return;
+      return name;
     }
     if (!workspaceId) throw new Error('스터디를 선택해 주세요.');
     const { error } = await supabase.from('resource_categories').insert({ workspace_id: workspaceId, name });
-    if (error) throw new Error(error.code === '23505' ? '이미 같은 이름의 구분이 있어요.' : '구분을 저장하지 못했어요.');
+    if (error?.code === '23505') {
+      const { data } = await supabase.from('resource_categories').select('name').eq('workspace_id', workspaceId).order('name');
+      const names = (data ?? []).map(row => row.name as string);
+      const matchingName = names.find(option => option.toLowerCase() === name.toLowerCase());
+      if (matchingName) {
+        setSharedCategories({ id: workspaceId, names });
+        return matchingName;
+      }
+    }
+    if (error) throw new Error('구분을 저장하지 못했어요. 다시 시도해 주세요.');
     setSharedCategories(current => ({
       id: workspaceId,
       names: [...new Set([...(current?.id === workspaceId ? current.names : []), name])].sort((a, b) => a.localeCompare(b, 'ko')),
     }));
+    return name;
   }
 
   return { customCategories, profiles, refreshProfiles, addCategory };

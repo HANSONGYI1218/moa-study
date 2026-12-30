@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import SiteIcon from '@/components/site-icon';
 import MemberStack from '@/components/member-stack';
+import ResourceCategoryPicker from '@/components/resource-category-picker';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, fileCategories, linkCategories, useWorkspaceCatalog } from '@/lib/workspace-catalog';
 import HomeDashboard from '@/components/home-dashboard';
@@ -13,11 +14,11 @@ import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'settings' | 'category' | 'profile';
+type Modal = Kind | 'settings' | 'profile';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjects = linkCategories;
-const modalLabels: Partial<Record<Modal, string>> = { settings: '스터디 설정', category: '자료 구분 추가', profile: '프로필 수정' };
+const modalLabels: Partial<Record<Modal, string>> = { settings: '스터디 설정', profile: '프로필 수정' };
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
 const taskStatuses = ['할 일', '진행 중', '완료'];
 const navGroups: { name: string; pages: Page[] }[] = [
@@ -56,8 +57,8 @@ export default function Home(){
  const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
  const [resourceView, setResourceView] = useState<'links' | 'files'>('links');
  const { customCategories, profiles, refreshProfiles, addCategory } = useWorkspaceCatalog(workspace?.id, page);
- const linkOptions = [...linkCategories, ...customCategories];
- const fileOptions = [...fileCategories, ...customCategories];
+ const linkOptions = [...linkCategories, ...fileCategories, ...customCategories];
+ const fileOptions = [...fileCategories, ...linkCategories, ...customCategories];
  const currentName = displayName(user);
  const currentAvatar = user ? profiles?.get(user.id)?.avatar_url : undefined;
  const demo=!supabase; const today=dateKey();
@@ -77,7 +78,7 @@ export default function Home(){
  const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource')setResourceView('links');if(modal==='document'){const id=uid();await add('document',title,{...data,parent:id,version:'1'},id);}else if(modal&&modal!=='settings'&&modal!=='category'&&modal!=='profile')await add(modal,title,{...data,author:user ? currentName : '나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource')setResourceView('links');if(modal==='document'){const id=uid();await add('document',title,{...data,parent:id,version:'1'},id);}else if(modal&&modal!=='settings'&&modal!=='profile')await add(modal,title,{...data,author:user ? currentName : '나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const category=String(f.get('category')??'자료');const parent=selected?.id??'library';await add('attachment',file.name,{path,original:file.name,parent,category,author:currentName,version:String(of('attachment').filter(a=>a.data.parent===parent&&a.data.category===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
@@ -97,23 +98,13 @@ export default function Home(){
    return (filter === '전체' || category === filter) && text.includes(query.trim().toLowerCase());
  }
 
- async function createCategory(event: FormEvent<HTMLFormElement>) {
-   event.preventDefault();
-   if (busy) return;
-   const name = String(new FormData(event.currentTarget).get('categoryName') ?? '').trim();
-   if (!name || name.length > 40) { say('구분 이름은 1~40자로 입력해 주세요.'); return; }
-   if (['전체', ...linkOptions, ...fileOptions].some(value => value.toLowerCase() === name.toLowerCase())) {
-     say('이미 같은 이름의 구분이 있어요.');
-     return;
-   }
+ async function createCategory(name: string) {
    setBusy(true);
    try {
-     await addCategory(name);
-     setModal(null);
-     say('새 구분을 추가했어요.');
-   } catch (failure) {
-     say(failure instanceof Error ? failure.message : '구분을 저장하지 못했어요.');
-   } finally { setBusy(false); }
+     return await addCategory(name);
+   } finally {
+     setBusy(false);
+   }
  }
 
  const attachList = (parent: string) => <div className="attachments">
@@ -127,9 +118,9 @@ export default function Home(){
  </div>;
 
  const uploadForm = <form className="upload" onSubmit={upload}>
-   <label>{selected ? '파일 종류' : '자료 구분'}<select name="category">
-     {(selected ? ['이력서', '포트폴리오', '자소서'] : fileOptions).map(value => <option key={value}>{value}</option>)}
-   </select></label>
+   {selected ? <label>파일 종류<select name="category">
+     {['이력서', '포트폴리오', '자소서'].map(value => <option key={value}>{value}</option>)}
+   </select></label> : <ResourceCategoryPicker key={workspace?.id ?? 'demo'} name="category" options={fileOptions} disabled={busy} onCreate={createCategory} />}
    <label>파일 선택 · 최대 10MB<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx" /></label>
    <button className="button" disabled={busy || demo}>새 버전 업로드</button>
    {demo && <small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}
@@ -240,11 +231,14 @@ export default function Home(){
           </button>
         )}
       </nav>)}
-      <button className="profile" onClick={() => setModal(user ? 'profile' : 'settings')}>
-        <ProfileAvatar name={currentName} src={currentAvatar} />
-        <span><strong>{currentName}</strong><small>{demo ? '로컬 데모' : '프로필 수정'}</small></span>
-        <Settings size={16} />
-      </button>
+      <div className="sidebar-account">
+        <ThemeToggle />
+        <button className="profile" onClick={() => setModal(user ? 'profile' : 'settings')}>
+          <ProfileAvatar name={currentName} src={currentAvatar} />
+          <span><strong>{currentName}</strong><small>{demo ? '로컬 데모' : '프로필 수정'}</small></span>
+          <Settings size={16} />
+        </button>
+      </div>
     </aside>
 
     <div className="main-shell">
@@ -256,7 +250,6 @@ export default function Home(){
           <span>{currentPage[1]}</span>
         </div>
         <div className="top-actions">
-          <ThemeToggle />
           <MemberStack members={members} currentUserId={user?.id} onOpen={() => void refreshProfiles()} />
           <button className="button secondary invite" aria-label="멤버 초대" onClick={() => setModal('settings')}>
             <Users size={16} aria-hidden="true" /><span>멤버 초대</span>
@@ -377,7 +370,7 @@ export default function Home(){
           <div className="section-controls"><div className="segmented" aria-label="자료 종류">
             <button aria-pressed={resourceView === 'links'} onClick={() => setResourceView('links')}><Link2 size={16} />공유 링크 <span className="count">{resources.length}</span></button>
             <button aria-pressed={resourceView === 'files'} onClick={() => setResourceView('files')}><Folder size={16} />공유 파일 <span className="count">{libraryFiles.length}</span></button>
-          </div><button className="button secondary" onClick={() => setModal('category')}><Plus size={16} />구분 추가</button></div>
+          </div></div>
           {resourceView === 'links' ? <section className="panel list-panel">
             <div className="table-scroll"><table className="data-table resource-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">자료명</th><th role="columnheader" scope="col">구분</th><th role="columnheader" scope="col">올린 사람</th><th role="columnheader" scope="col">등록일</th><th role="columnheader" scope="col"><span className="sr-only">링크</span></th></tr></thead>
               <tbody role="rowgroup">{visibleLinks.slice().reverse().map(resource => <tr role="row" key={resource.id}>
@@ -463,16 +456,12 @@ export default function Home(){
       </main>
     </div>
  {notice&&<div role="status" className="toast">{notice}<button aria-label="알림 닫기" onClick={()=>setNotice('')}><X size={16}/></button></div>}
- {modal&&<div className="modal-overlay" onClick={()=>{if(!busy)setModal(null);}}><section role="dialog" aria-modal="true" aria-label={modal === 'profile' ? '프로필 수정' : modal === 'category' ? '자료 구분 추가' : modal === 'settings' ? '스터디 설정' : labels[modal] ?? '항목'} className="modal" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setModal(null)}><X size={21}/></button></div>{modal === 'profile' && user ? <ProfileForm user={user} avatarUrl={currentAvatar} onSaved={updated => {
+ {modal&&<div className="modal-overlay" onClick={()=>{if(!busy)setModal(null);}}><section role="dialog" aria-modal="true" aria-label={modal === 'profile' ? '프로필 수정' : modal === 'settings' ? '스터디 설정' : labels[modal] ?? '항목'} className="modal" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setModal(null)}><X size={21}/></button></div>{modal === 'profile' && user ? <ProfileForm user={user} avatarUrl={currentAvatar} onSaved={updated => {
    setUser(updated);
    void refreshProfiles();
    setModal(null);
    say('프로필을 저장했어요.');
- }} /> : modal === 'category' ? <form onSubmit={createCategory}>
-   <p className="panel-description">스터디 멤버가 링크와 파일을 올릴 때 이 구분을 선택할 수 있어요.</p>
-   <label>구분 이름<input name="categoryName" placeholder="예: 기술 면접" maxLength={40} required /></label>
-   <button className="button full" disabled={busy}>{busy ? '저장 중…' : '구분 만들기'}</button>
- </form> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{['resource','task','document'].includes(modal)&&<label>{modal === 'resource' ? '자료 구분' : '분류'}<select name="subject">{(modal === 'resource' ? linkOptions : subjects).map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
+ }} /> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{modal === 'resource' && <ResourceCategoryPicker key={workspace?.id ?? 'demo'} name="subject" options={linkOptions} disabled={busy} onCreate={createCategory} />}{['task','document'].includes(modal)&&<label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
  </div>;
 }

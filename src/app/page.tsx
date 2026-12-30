@@ -10,7 +10,7 @@ import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
-import { LOUNGE, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
+import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
 import { eventColor, scheduleDates, scheduleEndDate } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
@@ -95,11 +95,12 @@ export default function Home(){
  const [chatRoom, setChatRoom] = useState(LOUNGE);
  const [incoming, setIncoming] = useState<Entry | null>(null);
  const pageVisible = usePageVisible();
- const messages = useMemo(() => items.filter(entry => isMessage(entry) && entry.workspace_id === (workspace?.id ?? 'demo')), [items, workspace?.id]);
+ const deletedRooms = useMemo(() => new Set(items.filter(isDeletedRoom).map(entry => entry.id)), [items]);
+ const messages = useMemo(() => items.filter(entry => isMessage(entry) && !deletedRooms.has(roomOf(entry)) && entry.workspace_id === (workspace?.id ?? 'demo')), [items, deletedRooms, workspace?.id]);
  const rooms = useMemo(() => [
-   { id: LOUNGE, name: '스터디 라운지' },
-   ...items.filter(entry => isRoom(entry) && entry.workspace_id === (workspace?.id ?? 'demo')).map(entry => ({ id: entry.id, name: entry.title })),
- ], [items, workspace?.id]);
+   { id: LOUNGE, name: '스터디 라운지', mine: false },
+   ...items.filter(entry => isRoom(entry) && !isDeletedRoom(entry) && entry.workspace_id === (workspace?.id ?? 'demo')).map(entry => ({ id: entry.id, name: entry.title, mine: entry.created_by === (user?.id ?? 'demo') })),
+ ], [items, workspace?.id, user?.id]);
  const activeRoom = rooms.find(room => room.id === chatRoom) ?? rooms[0];
  const openRoom = page === 'chat' && pageVisible ? activeRoom.id : null;
  const unread = useUnread(messages, user?.id ?? (supabase ? undefined : 'demo'), workspace?.id ?? (supabase ? undefined : 'demo'), openRoom);
@@ -118,6 +119,12 @@ export default function Home(){
  });
  useEffect(() => { setIncoming(current => current && roomOf(current) === openRoom ? null : current); }, [openRoom]);
  useEffect(() => { setChatRoom(LOUNGE); setIncoming(null); }, [workspace?.id]);
+ useEffect(() => {
+   if (incoming && deletedRooms.has(roomOf(incoming))) setIncoming(null);
+   if (!deletedRooms.has(chatRoom)) return;
+   setChatRoom(LOUNGE);
+   if (page === 'chat') setNotice('채팅방이 삭제되어 스터디 라운지로 이동했어요.');
+ }, [deletedRooms, incoming, chatRoom, page]);
  const workspaceId = workspace?.id;
  useEffect(() => {
    const client = supabase;
@@ -220,9 +227,38 @@ export default function Home(){
      return false;
    }
  }
- async function createRoom(name: string) {
+ function roomNameProblem(name: string, renaming?: string) {
    if (!name) return '채팅방 이름을 입력해 주세요.';
-   if (rooms.some(room => room.name.toLowerCase() === name.toLowerCase())) return '같은 이름의 채팅방이 있어요.';
+   if (rooms.some(room => room.id !== renaming && room.name.toLowerCase() === name.toLowerCase())) return '같은 이름의 채팅방이 있어요.';
+ }
+ async function saveRoom(id: string, change: (room: Entry) => Pick<Entry, 'title' | 'data'>) {
+   const room = items.find(entry => entry.id === id);
+   if (!room) throw Error('채팅방을 찾을 수 없어요.');
+   const values = change(room);
+   if (!supabase) { addItem({ ...room, ...values }); return; }
+   const { data, error } = await supabase.from('entries').update(values).eq('id', id).select().single<Entry>();
+   if (error) throw error;
+   addItem(data);
+ }
+ async function renameRoom(room: Room, name: string) {
+   const problem = roomNameProblem(name, room.id);
+   if (problem) return problem;
+   try {
+     if (name !== room.name) await saveRoom(room.id, ({ data }) => ({ title: name, data }));
+   } catch {
+     return '이름을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.';
+   }
+ }
+ async function deleteRoom(room: Room) {
+   try {
+     await saveRoom(room.id, ({ title, data }) => ({ title, data: { ...data, deleted: 'true' } }));
+   } catch {
+     return '채팅방을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.';
+   }
+ }
+ async function createRoom(name: string) {
+   const problem = roomNameProblem(name);
+   if (problem) return problem;
    try {
      const room = await add('message', name, { type: 'room', author: user ? currentName : '나' });
      setChatRoom(room.id);
@@ -312,7 +348,7 @@ export default function Home(){
   const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
   const visibleLinks = resources.filter(matchesCategoryFilter);
   const visibleDocs = docs.filter(matchesCategoryFilter);
-  const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item)).reverse().slice(0, 5);
+  const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
   const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const firstDay = dateKey(monthFirst);
@@ -614,7 +650,7 @@ export default function Home(){
         {page === 'chat' && <Chat rooms={rooms} room={activeRoom} messages={messages.filter(message => roomOf(message) === activeRoom.id)}
           unread={unread} currentUserId={user?.id ?? 'demo'} status={demo ? '로컬 데모' : live ? '실시간 채팅' : '연결 중…'} authorOf={chatAuthor}
           scope={workspace?.id ?? 'demo'} drafts={drafts.current}
-          onSelect={setChatRoom} onCreateRoom={createRoom} onSend={send} />}
+          onSelect={setChatRoom} onCreateRoom={createRoom} onRenameRoom={renameRoom} onDeleteRoom={deleteRoom} onSend={send} />}
 
         {page === 'agent' && <div className="agent-layout">
           <aside className="panel agent-templates">

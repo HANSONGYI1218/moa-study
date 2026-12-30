@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowDown, Inbox, MessagesSquare, Plus, Send, X } from 'lucide-react';
+import { ArrowDown, Inbox, MessagesSquare, Pencil, Plus, Send, Trash2, X } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Room, roomNameLimit } from '@/lib/chat';
 import { type Entry, dateKey } from '@/lib/model';
@@ -10,7 +10,7 @@ const pageSize = 200;
 
 type Author = { name: string; avatarUrl?: string };
 
-export default function Chat({ rooms, room, messages, unread, currentUserId, status, scope, drafts, authorOf, onSelect, onCreateRoom, onSend }: {
+export default function Chat({ rooms, room, messages, unread, currentUserId, status, scope, drafts, authorOf, onSelect, onCreateRoom, onRenameRoom, onDeleteRoom, onSend }: {
   rooms: Room[];
   room: Room;
   /** Messages of the selected room, oldest first. */
@@ -26,6 +26,8 @@ export default function Chat({ rooms, room, messages, unread, currentUserId, sta
   onSelect: (id: string) => void;
   /** Resolves to an error message, or nothing on success. */
   onCreateRoom: (name: string) => Promise<string | void>;
+  onRenameRoom: (room: Room, name: string) => Promise<string | void>;
+  onDeleteRoom: (room: Room) => Promise<string | void>;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const conversation = `${scope}:${room.id}`;
@@ -43,13 +45,15 @@ export default function Chat({ rooms, room, messages, unread, currentUserId, sta
       </div>
     </aside>
     <Conversation key={conversation} room={room} messages={messages} currentUserId={currentUserId} status={status} authorOf={authorOf} onSend={onSend}
+      onRename={name => onRenameRoom(room, name)} onDelete={() => onDeleteRoom(room)}
       initialDraft={drafts.get(conversation) ?? ''} onDraft={text => drafts.set(conversation, text)} />
   </div>;
 }
 
-function Conversation({ room, messages, currentUserId, status, authorOf, onSend, initialDraft, onDraft }: {
+function Conversation({ room, messages, currentUserId, status, authorOf, onSend, onRename, onDelete, initialDraft, onDraft }: {
   room: Room; messages: Entry[]; currentUserId: string; status: string;
   authorOf: (entry: Entry) => Author; onSend: (text: string) => Promise<boolean>;
+  onRename: (name: string) => Promise<string | void>; onDelete: () => Promise<string | void>;
   initialDraft: string; onDraft: (text: string) => void;
 }) {
   const [draft, setDraft] = useState(initialDraft);
@@ -116,7 +120,7 @@ function Conversation({ room, messages, currentUserId, status, authorOf, onSend,
   }
 
   return <section className="chat-panel">
-    <div className="panel-head"><h3>{room.name}</h3><span className="pill">{status}</span></div>
+    <RoomHead room={room} status={status} onRename={onRename} onDelete={onDelete} />
     <div className="messages-frame">
       <div className="messages" role="log" aria-label="채팅 메시지" tabIndex={0} ref={list} onScroll={event => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
@@ -148,6 +152,49 @@ function Conversation({ room, messages, currentUserId, status, authorOf, onSend,
       <button className="button" disabled={sending || !draft.trim()} aria-label="메시지 보내기"><Send size={18} /></button>
     </form>
   </section>;
+}
+
+function RoomHead({ room, status, onRename, onDelete }: {
+  room: Room; status: string; onRename: (name: string) => Promise<string | void>; onDelete: () => Promise<string | void>;
+}) {
+  const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function show(next: typeof mode) { setMode(next); setName(room.name); setError(''); }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    const problem = await (mode === 'rename' ? onRename(name.trim()) : onDelete());
+    setSaving(false);
+    if (problem) setError(problem); else show('view');
+  }
+
+  if (mode === 'view') return <div className="panel-head">
+    <h3>{room.name}</h3>
+    <div className="room-actions">
+      <span className="pill">{status}</span>
+      {room.mine && <>
+        <button type="button" className="icon-button" aria-label="채팅방 이름 변경" title="이름 변경" onClick={() => show('rename')}><Pencil size={16} /></button>
+        <button type="button" className="icon-button" aria-label="채팅방 삭제" title="삭제" onClick={() => show('delete')}><Trash2 size={16} /></button>
+      </>}
+    </div>
+  </div>;
+
+  return <form className="panel-head room-edit" onSubmit={submit} onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) show('view'); }}>
+    {mode === 'rename'
+      ? <input autoFocus aria-label="채팅방 이름" value={name} maxLength={roomNameLimit} aria-invalid={error ? true : undefined}
+          onChange={event => { setName(event.target.value); setError(''); }} />
+      : <p><strong>‘{room.name}’ 방을 삭제할까요?</strong> 모든 멤버에게서 방과 대화가 사라져요.</p>}
+    <div className="room-actions">
+      <button type="button" className="button secondary compact" autoFocus={mode === 'delete'} disabled={saving} onClick={() => show('view')}>취소</button>
+      <button className={`button compact ${mode === 'delete' ? 'danger' : ''}`} disabled={saving || (mode === 'rename' && !name.trim())}>{mode === 'rename' ? '저장' : '삭제'}</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </form>;
 }
 
 /** Message text with web addresses turned into links. */

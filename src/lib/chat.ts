@@ -6,10 +6,16 @@ import type { Entry } from '@/lib/model';
 /** The default room. Its messages carry no data.room, like those sent before rooms existed. */
 export const LOUNGE = 'lounge';
 export const roomNameLimit = 30;
-export type Room = { id: string; name: string };
+/** mine: created by the current user, the only one the database lets rename or delete it. */
+export type Room = { id: string; name: string; mine: boolean };
 
 /** Rooms are stored as message entries with data.type 'room', so the entries table needs no new kind. */
 export const isRoom = (entry: Entry) => entry.kind === 'message' && entry.data.type === 'room';
+/**
+ * Deleting a room marks it instead of removing the row: members get updates live, but a removed
+ * row carries no workspace_id for their realtime filter to match. Its messages are then hidden.
+ */
+export const isDeletedRoom = (entry: Entry) => isRoom(entry) && entry.data.deleted === 'true';
 export const isMessage = (entry: Entry) => entry.kind === 'message' && !isRoom(entry);
 export const roomOf = (message: Entry) => message.data.room || LOUNGE;
 

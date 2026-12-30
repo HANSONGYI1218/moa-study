@@ -442,7 +442,14 @@ form > small { display: block; margin-top: 10px; }
 .chat-room.active { background: var(--accent-soft); color: var(--accent-ink); }
 .chat-room strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-panel { min-width: 0; }
-.chat-panel .panel-head { margin: 0; border-bottom: 1px solid var(--border); padding: 15px 17px; }
+.chat-panel .panel-head { margin: 0; border-bottom: 1px solid var(--border); padding: 10px 17px; min-height: 55px; }
+.chat-panel .panel-head h3 { min-width: 0; overflow-wrap: anywhere; }
+.room-actions { display: flex; align-items: center; flex-shrink: 0; gap: 6px; }
+.room-edit { flex-wrap: wrap; }
+.room-edit input { flex: 1; width: 0; min-width: 140px; padding: 6px 9px; }
+.room-edit > p { flex: 1 1 200px; font-size: 14px; }
+.room-edit > p[role=alert] { flex-basis: 100%; color: var(--warning-ink); }
+.button.danger, .button.danger:not(:disabled):hover { background: #c02c41; border-color: #c02c41; color: #fff; }
 .messages { display: flex; flex-direction: column; gap: 13px; height: clamp(300px, 46dvh, 560px); overflow: auto; padding: 17px; }
 .messages-frame { position: relative; }
 .messages > * { flex-shrink: 0; }

@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Send, Download, History, LogOut, CircleCheck, Clock3, Target, Menu } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Send, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
+import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
@@ -10,8 +11,43 @@ type Page=typeof nav[number][0];
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjects=['공통','AWS SAA','CKA','영어','취업'];
+const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
+const taskStatuses = ['할 일', '진행 중', '완료'];
+const navGroups: { name: string; pages: Page[] }[] = [
+  { name: '프로젝트', pages: ['home', 'jobs', 'plan', 'calendar'] },
+  { name: '자료와 대화', pages: ['resources', 'documents', 'chat', 'agent'] },
+];
+const pageActions: Partial<Record<Page, { kind: Kind; label: string }>> = {
+  home: { kind: 'task', label: '할 일 추가' },
+  jobs: { kind: 'job', label: '공고 공유' },
+  plan: { kind: 'task', label: '할 일 추가' },
+  calendar: { kind: 'event', label: '일정 추가' },
+  resources: { kind: 'resource', label: '링크 추가' },
+  documents: { kind: 'document', label: '새 문서' },
+};
+const pageDescriptions: Record<Page, string> = {
+  home: '스터디 진행 상황과 오늘 할 일을 확인하세요.',
+  jobs: '관심 공고의 마감일과 지원 서류를 관리하세요.',
+  plan: '스터디 할 일의 진행 상태를 확인하고 스크럼을 기록하세요.',
+  calendar: '스터디 일정, 시험, 면접과 공고 마감을 확인하세요.',
+  resources: '스터디에서 공유하는 링크와 파일을 찾아보세요.',
+  documents: '공유 문서를 작성하고 이전 버전을 확인하세요.',
+  chat: '스터디원과 질문과 진행 상황을 나누세요.',
+  agent: '학습 계획, 노트 요약, 면접 준비를 도와줘요.',
+};
+const activityPages: Partial<Record<Kind, Page>> = {
+  job: 'jobs', document: 'documents', resource: 'resources', task: 'plan', scrum: 'plan', message: 'chat',
+};
+const activityKinds = new Set(Object.keys(activityPages));
+const agentTemplates = [
+  { title: '주간 공부 계획', text: 'SAA와 CKA를 준비하는 이번 주 공부 계획을 세워줘.', Icon: CalendarDays },
+  { title: '학습 노트 요약', text: '아래 학습 노트를 핵심 개념과 복습 문제로 정리해줘.', Icon: FileText },
+  { title: '기술 면접 질문', text: '주니어 클라우드 엔지니어 면접 질문 5개를 내줘.', Icon: BriefcaseBusiness },
+];
 export default function Home(){
  const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Kind|'settings'|null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[chat,setChat]=useState(''),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
+ const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
+ const [resourceView, setResourceView] = useState<'links' | 'files'>('links');
  const demo=!supabase; const today=dateKey();
  const say=(s:string)=>setNotice(s);
  const load=useCallback(async(wid:string)=>{if(!supabase)return;const {data,error}=await supabase.from('entries').select('*').eq('workspace_id',wid).order('created_at',{ascending:true});if(error)setNotice(error.message);else setItems(data??[]);},[]);
@@ -20,44 +56,429 @@ export default function Home(){
  useEffect(()=>{if(demo&&ready)localStorage.setItem('moa-demo-v1',JSON.stringify(items));},[items,demo,ready]);
  useEffect(()=>{if(user)void loadSpaces();},[user,loadSpaces]);
  useEffect(()=>{if(!workspace||!supabase)return;void load(workspace.id);const channel=supabase.channel('entries-'+workspace.id).on('postgres_changes',{event:'*',schema:'public',table:'entries',filter:`workspace_id=eq.${workspace.id}`},()=>void load(workspace.id)).subscribe();return()=>{void supabase?.removeChannel(channel);};},[workspace,load]);
- useEffect(()=>{setQuery('');setFilter('전체');setSelected(null);setHistory(false);},[page]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),7000);return()=>clearTimeout(t);},[notice]);
  async function add(kind:Kind,title:string,data:Record<string,string>,id?:string){const entry:Entry={id:id??uid(),workspace_id:workspace?.id??'demo',kind,title,data,created_by:user?.id??'demo',created_at:new Date().toISOString()};if(supabase){if(!workspace)throw Error('먼저 스터디를 만들어 주세요.');const {error}=await supabase.from('entries').insert(entry);if(error)throw error;await load(workspace.id);}else setItems(prev=>[...prev,entry]);return entry;}
  async function update(e:Entry,data:Record<string,string>){try{if(supabase){const {error}=await supabase.from('entries').update({data}).eq('id',e.id).select().single();if(error)throw error;if(workspace)await load(workspace.id);}else setItems(prev=>prev.map(x=>x.id===e.id?{...x,data}:x));}catch{say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');}}
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
  const jobs=of('job'),tasks=of('task'), events=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
  const upcoming=events.filter(e=>e.data.date>=today).sort((a,b)=>a.data.date.localeCompare(b.data.date));
- const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||e.data.subject===filter||e.data.status===filter));
+ const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='document'){const id=uid();await add('document',title,{...data,parent:id,version:'1'},id);}else if(modal&&modal!=='settings')await add(modal,title,{...data,author:user?.email?.split('@')[0]??'나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource')setResourceView('links');if(modal==='document'){const id=uid();await add('document',title,{...data,parent:id,version:'1'},id);}else if(modal&&modal!=='settings')await add(modal,title,{...data,author:user?.email?.split('@')[0]??'나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const category=String(f.get('category')??'자료');const parent=selected?.id??'library';await add('attachment',file.name,{path,original:file.name,parent,category,version:String(of('attachment').filter(a=>a.data.parent===parent&&a.data.category===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
  async function download(e:Entry){if(!supabase)return;const {data,error}=await supabase.storage.from('study-files').createSignedUrl(e.data.path,60,{download:e.data.original});if(error){say(error.message);return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
  async function send(e:FormEvent){e.preventDefault();if(!chat.trim()||busy)return;setBusy(true);try{await add('message',chat.trim(),{author:user?.email?.split('@')[0]??'나'});setChat('');}catch{say('메시지를 보내지 못했어요.');}finally{setBusy(false);}}
- async function saveDoc(){if(!selected||!docTitle.trim()||busy)return;setBusy(true);try{const root=selected.data.parent||selected.id;const versions=of('document').filter(e=>(e.data.parent||e.id)===root);const version=Math.max(...versions.map(v=>Number(v.data.version)||1))+1;const entry=await add('document',docTitle.trim(),{content:docText,parent:root,version:String(version)});setSelected(entry);say(`v${version}으로 저장했어요.`);}catch{say('문서를 저장하지 못했어요.');}finally{setBusy(false);}}
+ async function saveDoc(){if(!selected||!docTitle.trim()||busy)return;setBusy(true);try{const root=selected.data.parent||selected.id;const versions=of('document').filter(e=>(e.data.parent||e.id)===root);const version=Math.max(...versions.map(v=>Number(v.data.version)||1))+1;const entry=await add('document',docTitle.trim(),{...selected.data,content:docText,parent:root,version:String(version)});setSelected(entry);say(`v${version}으로 저장했어요.`);}catch{say('문서를 저장하지 못했어요.');}finally{setBusy(false);}}
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
  function docOpen(e:Entry){setSelected(e);setDocText(e.data.content);setDocTitle(e.title);setHistory(false);}
  const attachList=(parent:string)=><div className="attachments">{of('attachment').filter(e=>e.data.parent===parent).slice().reverse().map(e=><button className="file-row" key={e.id} onClick={()=>void download(e)}><FileText size={17}/><span>{e.title}<small>{e.data.category} · v{e.data.version} · {(Number(e.data.size)/1024).toFixed(0)} KB</small></span><Download size={16}/></button>)}</div>;
  const uploadForm=<form className="upload" onSubmit={upload}><label>파일 종류<select name="category">{(selected?['이력서','포트폴리오','자소서']:['자료','실습','기타']).map(v=><option key={v}>{v}</option>)}</select></label><label>파일 선택 · 최대 10MB<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx"/></label><button className="button" disabled={busy||demo}>새 버전 업로드</button>{demo&&<small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}</form>;
- if(!ready)return <div className="loading"><Clover/>스터디 공간을 불러오고 있어요…</div>;
- if(!demo&&(!user||!workspace))return <main className="onboarding"><div className="onboard-card"><div className="brand"><span className="brand-icon"><Clover size={24}/></span>모아<span className="brand-en">moa</span></div><h1>혼자보다 가까운<br/>우리의 다음 커리어.</h1><p>목표를 나누고, 매일 조금씩 함께 성장해요.</p>{!user?<form onSubmit={auth}><label>이메일<input type="email" name="email" placeholder="you@example.com" required/></label><button className="button" disabled={busy}>이메일로 로그인 링크 받기</button><small>별도 비밀번호 없이 이메일 링크로 로그인해요.</small></form>:<><form onSubmit={e=>void study(e)}><label>새 스터디 이름<input name="name" placeholder="우리의 1월 스터디" required maxLength={100}/></label><button className="button" disabled={busy}>새 스터디 만들기</button></form><div className="divider">또는 초대 코드로 참여</div><form onSubmit={e=>void study(e,true)}><label>초대 코드<input name="code" required placeholder="스터디장이 공유한 코드를 입력하세요"/></label><button className="button secondary" disabled={busy}>스터디 참여하기</button></form><button className="text-button" onClick={()=>void supabase?.auth.signOut()}>로그아웃</button></>}{notice&&<p role="status" className="notice-inline">{notice}</p>}</div><div className="onboard-decoration"><span>MAKE ROOM<br/>FOR YOUR<br/><em>NEXT CHAPTER.</em></span><div className="orbit"><Clover size={560}/></div></div></main>;
- return <div className="app"><aside className={mobile?'sidebar expanded':'sidebar'}><button className="brand" onClick={()=>setPage('home')}><span className="brand-icon"><Clover size={23}/></span>모아<span className="brand-en">moa</span></button><div className="space-switch"><span className="space-avatar"><Clover size={25}/></span><div><strong>{workspace?.name??'커리어 성장 스터디'}</strong><small>{demo?'로컬 데모 공간':'우리만의 스터디 공간'}</small></div><button className="icon-button" aria-label="스터디 설정" onClick={()=>setModal('settings')}><Settings size={16}/></button></div><span className="nav-label">WORKSPACE</span><nav>{nav.map(([id,label,Icon])=><button key={id} className={page===id?'nav-item active':'nav-item'} onClick={()=>{setPage(id);setMobile(false);}}><Icon size={19}/>{label}{id==='agent'&&<span className="new">NEW</span>}</button>)}</nav><div className="sidebar-bottom"><div className="growth"><span>작은 실천이 만드는 변화</span><strong>오늘도 한 걸음, 함께 🌿</strong><p>기록이 쌓이면 실력이 돼요.</p></div><button className="profile" onClick={()=>setModal('settings')}><span className="avatar">{user?.email?.slice(0,1).toUpperCase()??'S'}</span><span><strong>{user?.email?.split('@')[0]??'스터디 메이트'}</strong><small>{demo?'데모 체험 중':'함께 성장하는 중'}</small></span><Settings size={16}/></button></div></aside><div className="main-shell"><header className="topbar"><div><button className="icon-button mobile-toggle" aria-label="메뉴" onClick={()=>setMobile(!mobile)}><Menu size={20}/></button><span className="breadcrumb">워크스페이스 <span>/</span> <strong>{nav.find(n=>n[0]===page)?.[1]}</strong></span></div><div className="top-actions"><span className="today">{new Date().toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'long'})}</span><button className="invite" onClick={()=>setModal('settings')}><Users size={15}/>멤버 초대</button></div></header><main className="content">{demo&&<div className="demo-banner"><span><span className="dot"/>데모 모드 · 이 브라우저에 저장돼요. 공동 사용은 Supabase 연결 후 가능해요.</span><button onClick={()=>setModal('settings')}>연결 안내 <ArrowUpRight size={14}/></button></div>}
- {page==='home'&&<><section className="page-heading"><div><div className="eyebrow">YOUR NEXT CHAPTER, TOGETHER</div><h1>함께라서, 한 걸음 더 🌱</h1><p>오늘의 작은 성취를 모아, 우리가 원하는 내일로.</p></div><button className="button" onClick={()=>open('task')}><Plus size={17}/>오늘 할 일</button></section><section className="hero"><div><span className="hero-tag">OUR STUDY JOURNEY</span><h2>공부부터 취업까지,<br/>우리의 페이스대로.</h2><p>영어 · AWS SAA · CKA<br/>함께 계획하고, 기록하고, 성장해요.</p><button onClick={()=>setPage('plan')}>이번 주 계획 보러 가기 <ArrowUpRight size={17}/></button></div><div className="hero-art" aria-hidden="true"><div className="art-grid"/><div className="art-card card-a"><Check size={19}/><span>오늘도 하나 완료!</span></div><div className="plant"><Clover size={210}/></div><div className="art-card card-b"><span>↗</span><div>GROW AT<br/><strong>YOUR OWN PACE</strong></div></div><span className="art-star">✧</span></div></section><section className="stats">{[[BriefcaseBusiness,'진행 중인 공고',jobs.filter(j=>j.data.status!=='완료').length,'기회를 차곡차곡','mint'],[CircleCheck,'오늘 완료한 할 일',tasks.filter(t=>t.data.date===today&&t.data.status==='완료').length,'작은 성공을 쌓아가요','lavender'],[Library,'함께 모은 자료',of('resource').length+of('attachment').filter(a=>a.data.parent==='library').length,'나눌수록 커지는 지식','peach'],[FileText,'작성한 문서',docs.length,'우리의 배움이 담긴 기록','blue']].map(([Icon,label,count,sub,color])=>{const I=Icon as typeof Library;return <article className="stat" key={String(label)}><span className={'stat-icon '+color}><I size={20}/></span><div><span>{String(label)}</span><strong>{String(count)}<small>개</small></strong><p>{String(sub)}</p></div></article>;})}</section><div className="dashboard-grid"><section className="panel"><div className="panel-head"><h2><Target size={19}/>오늘의 플랜</h2><button className="text-button" onClick={()=>setPage('plan')}>전체 보기 <ChevronRight size={15}/></button></div><p className="panel-description">오늘은 무엇을 해볼까요?</p>{tasks.filter(t=>t.data.date===today).map(t=><div className="task-row" key={t.id}><button aria-label={t.title+' 완료 상태 변경'} className={'checkbox '+(t.data.status==='완료'?'checked':'')} onClick={()=>void update(t,{...t.data,status:t.data.status==='완료'?'할 일':'완료'})}>{t.data.status==='완료'&&<Check size={13}/>}</button><span className={t.data.status==='완료'?'strike':''}>{t.title}</span><span className="pill">{t.data.subject}</span></div>)}{!tasks.some(t=>t.data.date===today)&&<Empty text="오늘 할 일을 세 가지 적어볼까요?"/>}<button className="add-line" onClick={()=>open('task')}><Plus size={16}/>할 일 추가하기</button></section><section className="panel"><div className="panel-head"><h2><CalendarDays size={19}/>다가오는 일정</h2><button className="text-button" onClick={()=>setPage('calendar')}>캘린더 <ChevronRight size={15}/></button></div><p className="panel-description">놓치지 말아야 할 우리의 약속</p>{upcoming.slice(0,3).map(e=><div className="schedule-row" key={e.id}><div className="date-box"><small>{Number(e.data.date.split('-')[1])}월</small><strong>{Number(e.data.date.split('-')[2])}</strong></div><div><strong>{e.title}</strong><small>{e.data.category} {e.data.time&&'· '+e.data.time}</small></div></div>)}{!upcoming.length&&<Empty text="예정된 일정이 없어요."/>}</section><section className="panel"><div className="panel-head"><h2><BriefcaseBusiness size={19}/>함께 찾은 기회</h2><button className="text-button" onClick={()=>setPage('jobs')}>공고 보드 <ChevronRight size={15}/></button></div>{jobs.slice(-3).reverse().map(j=><button className="job-mini" key={j.id} onClick={()=>{setPage('jobs');setTimeout(()=>setSelected(j),0);}}><span className="company-icon">{j.data.company?.slice(0,1)||'J'}</span><span><strong>{j.title}</strong><small>{j.data.company} · {j.data.deadline||'상시 채용'}</small></span><ArrowUpRight size={17}/></button>)}{!jobs.length&&<Empty text="관심 있는 공고를 공유해 보세요."/>}</section><section className="panel scrum-prompt"><span className="pill">DAILY CHECK-IN</span><h2>오늘의 이야기, 나눠볼까요?</h2><p>어제 한 일, 오늘 할 일, 막힌 점.<br/>짧은 공유가 서로에게 큰 도움이 돼요.</p><button className="button secondary" onClick={()=>open('scrum')}>데일리 스크럼 작성 <ArrowUpRight size={16}/></button></section></div></>}
- {page!=='home'&&<section className="page-heading"><div><div className="eyebrow">OUR WORKSPACE</div><h1>{nav.find(n=>n[0]===page)?.[1]}</h1><p>{{jobs:'좋은 기회와 지원 준비를 한곳에서 관리해요.',plan:'계획은 구체적으로, 기록은 가볍게.',calendar:'시험부터 공고 마감까지, 함께 챙겨요.',resources:'혼자 찾은 좋은 자료를 모두의 지식으로.',documents:'생각을 정리하고, 배움을 함께 남겨요.',chat:'질문도 응원도 편하게 나눠요.',agent:'계획과 학습을 도와주는 우리의 AI 메이트.'}[page]}</p></div>{['jobs','calendar','resources','documents','plan'].includes(page)&&<button className="button" onClick={()=>open(({jobs:'job',calendar:'event',resources:'resource',documents:'document',plan:'task'} as Record<string,Kind>)[page])}><Plus size={17}/>{({jobs:'공고 공유',calendar:'일정 추가',resources:'자료 추가',documents:'새 문서',plan:'할 일 추가'} as Record<string,string>)[page]}</button>}</section>}
- {['jobs','resources','documents'].includes(page)&&<div className="toolbar"><div className="search"><Search size={17}/><input aria-label="검색" placeholder="제목, 내용으로 검색하세요" value={query} onChange={e=>setQuery(e.target.value)}/></div><select aria-label="필터" value={filter} onChange={e=>setFilter(e.target.value)}>{(page==='jobs'?['전체','준비 중','지원 완료','면접 중','완료']:['전체',...subjects]).map(v=><option key={v}>{v}</option>)}</select></div>}
- {page==='jobs'&&<div className="card-grid">{visible(jobs).map(j=><article className="panel job-card" key={j.id}><div className="job-top"><span className="company-icon">{j.data.company?.slice(0,1)||'J'}</span><span className={'pill '+(j.data.status==='완료'?'':'green')}>{j.data.status}</span></div><small>{j.data.company}</small><h2>{j.title}</h2><p>{j.data.note||'지원 준비를 시작해 보세요.'}</p><div className="job-deadline"><Clock3 size={15}/>{j.data.deadline?`${j.data.deadline} 마감`:'상시 채용'}{j.data.deadline&&j.data.deadline<today&&<span className="pill">마감일 경과</span>}</div><div className="job-footer"><span><FileText size={14}/> 첨부 {of('attachment').filter(a=>a.data.parent===j.id).length}</span><button className="text-button" onClick={()=>setSelected(j)}>지원서 관리 <ChevronRight size={15}/></button></div></article>)}{!visible(jobs).length&&<Empty text="공유된 공고가 없어요. 첫 공고를 등록해 주세요."/>}</div>}
- {page==='plan'&&<><div className="plan-summary"><span className="pill green">주간 플랜</span><p>이름·할 일·마감일을 함께 기록해요. 상태 변경은 작성자만 가능해요.</p><button className="button secondary" onClick={()=>open('scrum')}><Plus size={16}/>스크럼 작성</button></div><div className="kanban">{['할 일','진행 중','완료'].map(status=><section className="kanban-col" key={status}><h3><span className={'status-dot '+(status==='완료'?'done':'')}/>{status}<span>{tasks.filter(t=>t.data.status===status).length}</span></h3>{tasks.filter(t=>t.data.status===status).map(t=><article className="task-card" key={t.id}><span className="pill">{t.data.subject}</span><h3>{t.title}</h3><p>{t.data.note}</p><small>{t.data.author||'나'} · {t.data.date||'마감 미정'}</small><select aria-label={t.title+' 상태'} value={t.data.status} onChange={e=>void update(t,{...t.data,status:e.target.value})}><option>할 일</option><option>진행 중</option><option>완료</option></select></article>)}</section>)}</div><div className="section-title"><h2>데일리 스크럼</h2><span>짧게 남기는 오늘의 기록</span></div><div className="card-grid">{of('scrum').slice().reverse().map(s=><article className="panel" key={s.id}><span className="pill">{s.data.date}</span><h3>{s.title}</h3><small>{s.data.author}</small><div className="scrum-body"><strong>어제 한 일</strong><p>{s.data.yesterday||'—'}</p><strong>오늘 할 일</strong><p>{s.data.today||'—'}</p><strong>막힌 점</strong><p>{s.data.blocker||'없어요 🙌'}</p></div></article>)}{!of('scrum').length&&<Empty text="오늘의 첫 스크럼을 남겨 주세요."/>}</div></>}
- {page==='calendar'&&<section className="panel calendar-panel"><div className="panel-head"><h2>{month.getFullYear()}년 {month.getMonth()+1}월</h2><div className="calendar-controls"><button className="icon-button" aria-label="이전 달" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft size={18}/></button><button className="text-button" onClick={()=>setMonth(new Date())}>이번 달</button><button className="icon-button" aria-label="다음 달" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight size={18}/></button></div></div><div className="calendar-grid">{['일','월','화','수','목','금','토'].map(d=><div className="weekday" key={d}>{d}</div>)}{Array.from({length:new Date(month.getFullYear(),month.getMonth(),1).getDay()},(_,i)=><div key={'blank'+i} className="calendar-day muted"/>)}{Array.from({length:new Date(month.getFullYear(),month.getMonth()+1,0).getDate()},(_,i)=>{const date=dateKey(new Date(month.getFullYear(),month.getMonth(),i+1));return <div className={'calendar-day '+(date===today?'is-today':'')} key={date}><span>{i+1}</span>{events.filter(e=>e.data.date===date).map(e=><button key={e.id} className={'calendar-event '+(e.kind==='job'?'peach':'mint')} onClick={()=>{if(e.kind==='job'){setPage('jobs');setTimeout(()=>setSelected(jobs.find(j=>j.id===e.id)??null),0);}else{setSelected(e);setModal('event');}}}>{e.data.time} {e.title}</button>)}</div>;})}</div></section>}
- {page==='resources'&&<><div className="card-grid">{visible(of('resource')).map(r=><article className="panel resource-card" key={r.id}><span className="resource-icon"><Library size={24}/></span><span className="pill">{r.data.subject}</span><h2>{r.title}</h2><p>{r.data.note}</p>{safeUrl(r.data.url)&&<a className="text-button" href={safeUrl(r.data.url)} target="_blank" rel="noreferrer">자료 열기 <ArrowUpRight size={16}/></a>}</article>)}{!visible(of('resource')).length&&<Empty text="좋은 자료의 링크를 공유해 주세요."/>}</div><section className="panel file-panel"><h2>공유 파일</h2><p className="panel-description">PDF, 이미지, Markdown, Office 문서를 보관해요.</p>{uploadForm}{attachList('library')}</section></>}
- {page==='documents'&&(selected?<div className="document-layout"><section className="panel editor"><div className="panel-head"><button className="text-button" onClick={()=>setSelected(null)}><ChevronLeft size={16}/>목록</button><div><button className="text-button" onClick={()=>setHistory(!history)}><History size={16}/> 버전 기록</button><button className="button" onClick={()=>void saveDoc()} disabled={busy}>새 버전 저장</button></div></div><input className="doc-title" aria-label="문서 제목" value={docTitle} onChange={e=>setDocTitle(e.target.value)} maxLength={200}/><span className="pill">v{selected.data.version} · Markdown 원문 편집</span><textarea aria-label="문서 내용" value={docText} onChange={e=>setDocText(e.target.value)} maxLength={100000}/></section>{history&&<aside className="panel history-panel"><h3>버전 기록</h3><p>이전 버전은 덮어쓰지 않아요.</p>{of('document').filter(e=>(e.data.parent||e.id)===(selected.data.parent||selected.id)).slice().reverse().map(e=><button className="history-item" key={e.id} onClick={()=>{setDocTitle(e.title);setDocText(e.data.content);say(`v${e.data.version}을 편집기에 불러왔어요. 저장하면 새 버전이 됩니다.`);}}>v{e.data.version} · {new Date(e.created_at).toLocaleString('ko-KR')}</button>)}</aside>}</div>:<div className="card-grid">{visible(docs).map(d=><button className="panel doc-card" key={d.id} onClick={()=>docOpen(d)}><FileText size={28}/><h2>{d.title}</h2><p>{d.data.content.slice(0,130)}</p><small>v{d.data.version} · {new Date(d.created_at).toLocaleDateString('ko-KR')}</small><ArrowUpRight size={17}/></button>)}{!visible(docs).length&&<Empty text="첫 번째 문서를 작성해 보세요."/>}</div>)}
- {page==='chat'&&<section className="panel chat-panel"><div className="panel-head"><h2><span className="dot"/> 스터디 라운지</h2><span className="pill">{demo?'로컬 데모':'실시간 채팅'}</span></div><div className="messages" role="log" aria-label="채팅 메시지">{of('message').map(m=><div className={'message '+(m.created_by===(user?.id??'demo')?'mine':'')} key={m.id}><span className="avatar">{m.data.author?.slice(0,1)}</span><div><small>{m.data.author} <time>{new Date(m.created_at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</time></small><p>{m.title}</p></div></div>)}{!of('message').length&&<Empty text="첫 인사를 나눠보세요 👋"/>}</div><form onSubmit={send} className="chat-input"><input aria-label="메시지" value={chat} onChange={e=>setChat(e.target.value)} placeholder="메이트에게 메시지를 남겨보세요" maxLength={5000} required/><button className="button" disabled={busy||!chat.trim()} aria-label="메시지 보내기"><Send size={18}/></button></form></section>}
- {page==='agent'&&<section className="panel agent-panel"><span className="agent-icon"><Sparkles size={30}/></span><h2>같이 생각하는 AI 메이트</h2><p>공부 계획, 노트 요약, 면접 질문을 도와줘요.<br/>입력한 질문만 AI 제공자에게 전송하며, 첨부파일은 자동으로 읽지 않아요.</p><div className="prompt-chips">{['SAA와 CKA를 준비하는 이번 주 공부 계획을 세워줘.','아래 학습 노트를 핵심 개념과 복습 문제로 정리해줘.','주니어 클라우드 엔지니어 면접 질문 5개를 내줘.'].map(v=><button key={v} onClick={()=>setPrompt(v)}>{v}<ArrowUpRight size={14}/></button>)}</div><label>질문<textarea value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={4000} placeholder="어떤 공부를 함께 해볼까요?"/></label><div className="agent-footer"><small>연동 전 호출 없음 · 연동 후 API 비용 별도 · 하루 10회 제한</small><button className="button" onClick={()=>void ask()} disabled={busy||!prompt.trim()}><Sparkles size={16}/>{busy?'생각하고 있어요…':'AI에게 물어보기'}</button></div>{answer&&<div className="agent-answer">{answer}</div>}</section>}
- <footer className="footer"><Clover size={14}/> 작은 성취를 모아, 더 큰 내일로.<span>MADE FOR OUR NEXT CHAPTER</span></footer></main></div>
+  const activeJobs = jobs.filter(job => job.data.status !== '완료');
+  const dailyTasks = tasks.filter(task => task.data.date === today);
+  const completed = dailyTasks.filter(task => task.data.status === '완료').length;
+  const currentPage = nav.find(([id]) => id === page)!;
+  const spaceName = workspace?.name ?? '커리어 성장 스터디';
+  const action = pageActions[page];
+  const resources = of('resource');
+  const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
+  const recent = [...items].filter(item => activityKinds.has(item.kind)).reverse().slice(0, 5);
+  const monthKey = dateKey(month).slice(0, 7);
+  const monthEvents = events.filter(event => event.data.date?.startsWith(monthKey))
+    .sort((a, b) => (a.data.date + a.data.time).localeCompare(b.data.date + b.data.time));
+
+  function navigate(next: Page) {
+    if (next !== page) {
+      setQuery('');
+      setFilter('전체');
+      setSelected(null);
+      setHistory(false);
+    }
+    setPage(next);
+    setMobile(false);
+  }
+
+  function showEvent(event: Entry) {
+    if (event.kind === 'job') {
+      navigate('jobs');
+      setSelected(jobs.find(job => job.id === event.id) ?? null);
+    } else {
+      setSelected(event);
+      setModal('event');
+    }
+  }
+
+  if (!ready) return <div className="loading"><Clover />스터디 공간을 불러오고 있어요…</div>;
+  if (!demo && (!user || !workspace)) return (
+    <main className="onboarding">
+      <div className="onboard-visual">
+        <Brand />
+        <div>
+          <h1>함께 준비하는<br />우리의 다음 커리어</h1>
+          <p>채용 공고, 공부 계획, 스터디 자료를 한곳에서 관리하세요.</p>
+        </div>
+        <Clover className="onboard-clover" size={400} />
+      </div>
+      <div className="onboard-main">
+        <div className="onboard-tools"><ThemeToggle /></div>
+        <div className="onboard-card">
+          <h2>{user ? '스터디 시작하기' : '모아에 로그인'}</h2>
+          {!user ? <form onSubmit={auth}>
+            <label>이메일<input type="email" name="email" placeholder="you@example.com" required /></label>
+            <button className="button full" disabled={busy}>이메일로 로그인 링크 받기</button>
+            <small>메일에 도착한 링크를 열면 로그인돼요.</small>
+          </form> : <>
+            <form onSubmit={event => void study(event)}>
+              <label>새 스터디 이름<input name="name" placeholder="우리의 1월 스터디" required maxLength={100} /></label>
+              <button className="button full" disabled={busy}>새 스터디 만들기</button>
+            </form>
+            <div className="divider">또는 초대 코드로 참여</div>
+            <form onSubmit={event => void study(event, true)}>
+              <label>초대 코드<input name="code" required placeholder="스터디장이 공유한 코드" /></label>
+              <button className="button secondary full" disabled={busy}>스터디 참여하기</button>
+            </form>
+            <button className="text-button" onClick={() => void supabase?.auth.signOut()}>로그아웃</button>
+          </>}
+          {notice && <p className="notice-inline" role="status">{notice}</p>}
+        </div>
+      </div>
+    </main>
+  );
+
+  return <div className="app">
+    {mobile && <button className="nav-backdrop" aria-label="메뉴 닫기" onClick={() => setMobile(false)} />}
+    <aside className={mobile ? 'sidebar expanded' : 'sidebar'}>
+      <div className="sidebar-brand">
+        <button className="brand-button" onClick={() => navigate('home')}><Brand /></button>
+        <button className="icon-button mobile-toggle sidebar-close" aria-label="메뉴 닫기" onClick={() => setMobile(false)}><X size={20} /></button>
+      </div>
+      <div className="space-switch">
+        <span className="space-avatar"><Clover size={21} /></span>
+        <div><strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small></div>
+        <button className="icon-button" aria-label="스터디 설정" onClick={() => setModal('settings')}><Settings size={16} /></button>
+      </div>
+      {navGroups.map(({ name, pages }) => <nav className="nav-group" key={name} aria-label={name}>
+        <div className="nav-label">{name}</div>
+        {nav.filter(([id]) => pages.includes(id)).map(([id, label, Icon]) =>
+          <button key={id} className="nav-item" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+            <Icon size={18} /><span>{label}</span>{page === id && <ChevronRight size={14} className="nav-arrow" />}
+          </button>
+        )}
+      </nav>)}
+      <button className="profile" onClick={() => setModal('settings')}>
+        <span className="avatar">{user?.email?.charAt(0).toUpperCase() ?? 'M'}</span>
+        <span><strong>{user?.email?.split('@')[0] ?? '스터디 메이트'}</strong><small>{demo ? '로컬 데모' : '계정과 스터디 설정'}</small></span>
+        <Settings size={16} />
+      </button>
+    </aside>
+
+    <div className="main-shell">
+      <header className="topbar">
+        <div className="breadcrumbs">
+          <button className="icon-button mobile-toggle" aria-label="메뉴 열기" onClick={() => setMobile(true)}><Menu size={21} /></button>
+          <button className="breadcrumb-home" onClick={() => navigate('home')}>{spaceName}</button>
+          <ChevronRight size={14} />
+          <span>{currentPage[1]}</span>
+        </div>
+        <div className="top-actions">
+          <ThemeToggle />
+          <button className="button secondary invite" onClick={() => setModal('settings')}><Users size={16} />멤버 초대</button>
+        </div>
+      </header>
+      <section className="workspace-header">
+        <div className="workspace-heading">
+          <div className="workspace-heading-copy">
+            <span className="heading-icon"><Clover size={30} /></span>
+            <div><h1>{spaceName}</h1><p>취업 준비 · 영어 · AWS SAA · CKA</p></div>
+          </div>
+          {action && <button className="button" onClick={() => open(action.kind)}><Plus size={17} />{action.label}</button>}
+        </div>
+        <nav className="workspace-tabs" aria-label="프로젝트 보기">
+          {nav.map(([id, label, Icon]) => <button key={id} className="workspace-tab" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+            <Icon size={16} />{label}
+          </button>)}
+        </nav>
+      </section>
+      <main className="content">
+        {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('settings')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
+        <div className="page-heading">
+          <div><h2>{currentPage[1]}</h2><p>{pageDescriptions[page]}</p></div>
+          {page === 'home' && <span className="date-label"><CalendarDays size={16} />{new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</span>}
+        </div>
+
+        {page === 'home' && <>
+          <section className="stats" aria-label="스터디 현황">
+            {([
+              { Icon: BriefcaseBusiness, label: '진행 중인 공고', count: activeJobs.length, page: 'jobs', color: 'violet' },
+              { Icon: CircleCheck, label: '오늘 완료한 할 일', count: `${completed} / ${dailyTasks.length}`, page: 'plan', color: 'blue' },
+              { Icon: CalendarDays, label: '다가오는 일정', count: upcoming.length, page: 'calendar', color: 'amber' },
+              { Icon: Library, label: '공유 자료', count: resources.length + libraryFiles.length, page: 'resources', color: 'pink' },
+            ] as const).map(({ Icon, label, count, page, color }) => <button className="stat" key={label} onClick={() => navigate(page)}>
+              <span className={`tile-icon ${color}`}><Icon size={20} /></span>
+              <span className="stat-copy"><span>{label}</span><strong>{count}</strong></span>
+              <ChevronRight className="stat-arrow" size={17} />
+            </button>)}
+          </section>
+          <div className="dashboard-grid">
+            <div className="dashboard-column">
+              <section className="panel quick-actions">
+                <h3>빠른 등록</h3>
+                <div>
+                  {([
+                    ['job', '공고', BriefcaseBusiness],
+                    ['task', '할 일', CircleCheck],
+                    ['scrum', '스크럼', CheckSquare],
+                    ['event', '일정', CalendarDays],
+                    ['resource', '자료', Library],
+                    ['document', '문서', FileText],
+                  ] as const).map(([kind, label, Icon]) => <button className="button secondary" key={kind} onClick={() => open(kind)}><Icon size={16} />{label}</button>)}
+                </div>
+              </section>
+              <section className="panel">
+                <div className="panel-head"><h3><CircleCheck size={18} />오늘 할 일</h3><button className="text-button" onClick={() => navigate('plan')}>플랜 보기 <ChevronRight size={15} /></button></div>
+                {dailyTasks.map(task => <div className="task-row" key={task.id}>
+                  <button className="checkbox" aria-label={task.title + ' 완료 상태 변경'} aria-pressed={task.data.status === '완료'} onClick={() => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}>
+                    {task.data.status === '완료' && <Check size={13} />}
+                  </button>
+                  <strong className={task.data.status === '완료' ? 'strike' : ''}>{task.title}</strong><span className="pill">{task.data.subject}</span>
+                </div>)}
+                {!dailyTasks.length && <Empty text="오늘 등록된 할 일이 없어요." />}
+                <button className="text-button add-line" onClick={() => open('task')}><Plus size={16} />할 일 추가</button>
+              </section>
+              <section className="panel">
+                <div className="panel-head"><h3><History size={18} />최근 활동</h3></div>
+                {recent.length ? recent.map(entry => <button className="activity-row" key={entry.id} onClick={() => {
+                  if (entry.kind === 'job') showEvent(entry);
+                  else if (entry.kind === 'document') { navigate('documents'); docOpen(entry); }
+                  else {
+                    if (entry.kind === 'scrum') setPlanView('scrum');
+                    if (entry.kind === 'task') setPlanView('board');
+                    if (entry.kind === 'resource') setResourceView('links');
+                    navigate(activityPages[entry.kind] ?? 'home');
+                  }
+                }}>
+                  <span className="tile-icon violet"><FileText size={17} /></span>
+                  <span><strong>{entry.title}</strong><small>{labels[entry.kind] ?? '메시지'} · {new Date(entry.created_at).toLocaleDateString('ko-KR')}</small></span>
+                  <ChevronRight size={17} />
+                </button>) : <Empty text="공고나 문서를 등록하면 최근 활동에 표시돼요." />}
+              </section>
+            </div>
+            <div className="dashboard-column">
+              <section className="panel">
+                <div className="panel-head"><h3><CalendarDays size={18} />다가오는 일정</h3><button className="text-button" onClick={() => navigate('calendar')}>캘린더 <ChevronRight size={15} /></button></div>
+                {upcoming.slice(0, 5).map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
+                  <span className="date-box"><small>{Number(event.data.date.split('-')[1])}월</small><strong>{Number(event.data.date.split('-')[2])}</strong></span>
+                  <span><strong>{event.title}</strong><small>{event.data.category}{event.data.time && ' · ' + event.data.time}</small></span>
+                  <ChevronRight size={16} />
+                </button>)}
+                {!upcoming.length && <Empty text="예정된 일정이 없어요." />}
+              </section>
+              <section className="panel">
+                <div className="panel-head"><h3><BriefcaseBusiness size={18} />최근 공고</h3><button className="text-button" onClick={() => navigate('jobs')}>공고 보드 <ChevronRight size={15} /></button></div>
+                {jobs.slice(-4).reverse().map(job => <button type="button" className="activity-row" key={job.id} onClick={() => showEvent(job)}>
+                  <span className="tile-icon violet">{job.data.company?.slice(0, 1) || 'J'}</span>
+                  <span><strong>{job.title}</strong><small>{job.data.company} · {job.data.deadline || '상시 채용'}</small></span>
+                  <Status value={job.data.status} />
+                </button>)}
+                {!jobs.length && <Empty text="아직 공유한 공고가 없어요." />}
+              </section>
+            </div>
+          </div>
+        </>}
+
+        {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) && !(page === 'resources' && resourceView === 'files') &&
+          <div className="toolbar">
+            <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'jobs' ? '회사명이나 공고 검색' : page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
+            <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
+              {(page === 'jobs' ? ['전체', ...jobStatuses] : ['전체', ...subjects]).map(value => <option key={value}>{value}</option>)}
+            </select>
+          </div>}
+
+        {page === 'jobs' && <section className="panel list-panel">
+          <div className="list-title"><h3>채용 공고</h3><span className="count">{visible(jobs).length}</span></div>
+          <div className="table-scroll"><table className="data-table jobs-table" role="table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">공고</th><th role="columnheader" scope="col">진행 상태</th><th role="columnheader" scope="col">마감일</th><th role="columnheader" scope="col">지원 서류</th><th role="columnheader" scope="col"><span className="sr-only">관리</span></th></tr></thead>
+            <tbody role="rowgroup">{visible(jobs).slice().reverse().map(job => <tr role="row" key={job.id}>
+              <td role="cell"><button className="row-link" onClick={() => setSelected(job)}><span className="tile-icon violet">{job.data.company?.slice(0, 1) || 'J'}</span><span><strong>{job.title}</strong><small>{job.data.company}</small></span></button></td>
+              <td role="cell"><Status value={job.data.status} /></td>
+              <td role="cell"><span className={job.data.deadline && job.data.deadline < today ? 'overdue' : ''}>{job.data.deadline || '상시 채용'}</span></td>
+              <td role="cell"><span className="inline-meta"><Paperclip size={15} /><span className="sr-only">첨부</span>{of('attachment').filter(file => file.data.parent === job.id).length}</span></td>
+              <td role="cell"><button className="text-button" onClick={() => setSelected(job)}>지원서 관리 <ChevronRight size={15} /></button></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!visible(jobs).length && <Empty text={jobs.length ? '조건에 맞는 공고가 없어요.' : '첫 채용 공고를 공유해 보세요.'} />}
+        </section>}
+
+        {page === 'plan' && <>
+          <div className="section-controls">
+            <div className="segmented" aria-label="플랜 보기">
+              <button aria-pressed={planView === 'board'} onClick={() => setPlanView('board')}><Columns3 size={16} />업무 보드</button>
+              <button aria-pressed={planView === 'scrum'} onClick={() => setPlanView('scrum')}><CheckSquare size={16} />데일리 스크럼</button>
+            </div>
+            <button className="button secondary" onClick={() => open('scrum')}><Plus size={16} />스크럼 작성</button>
+          </div>
+          {planView === 'board' ? <div className="kanban">
+            {taskStatuses.map(status => <section className="kanban-col" key={status}>
+              <div className="kanban-head"><Status value={status} /><span className="count">{tasks.filter(task => task.data.status === status).length}</span></div>
+              {tasks.filter(task => task.data.status === status).map(task => <article className="task-card" key={task.id}>
+                <span className="pill">{task.data.subject || '공통'}</span><h3>{task.title}</h3>
+                {task.data.note && <p>{task.data.note}</p>}
+                <div className="task-meta"><span><Users size={14} />{task.data.author || '나'}</span><span><CalendarDays size={14} />{task.data.date || '마감 미정'}</span></div>
+                <select aria-label={task.title + ' 상태'} value={task.data.status} onChange={event => void update(task, { ...task.data, status: event.target.value })}>
+                  {taskStatuses.map(state => <option key={state}>{state}</option>)}
+                </select>
+              </article>)}
+              {!tasks.some(task => task.data.status === status) && <div className="column-empty">등록된 할 일이 없어요.</div>}
+            </section>)}
+          </div> : <div className="scrum-feed">
+            {of('scrum').slice().reverse().map(scrum => <article className="panel" key={scrum.id}>
+              <div className="panel-head"><div className="row-identity"><span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span><div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div></div><span className="pill">{scrum.data.date}</span></div>
+              <div className="scrum-body">
+                <div><strong>어제 한 일</strong><p>{scrum.data.yesterday || '—'}</p></div>
+                <div><strong>오늘 할 일</strong><p>{scrum.data.today || '—'}</p></div>
+                <div><strong>막힌 점</strong><p>{scrum.data.blocker || '없어요'}</p></div>
+              </div>
+            </article>)}
+            {!of('scrum').length && <div className="panel"><Empty text="오늘의 첫 스크럼을 남겨 보세요." /></div>}
+          </div>}
+        </>}
+
+        {page === 'calendar' && <div className="calendar-layout">
+          <section className="panel calendar-panel">
+            <div className="panel-head"><h3>{month.getFullYear()}년 {month.getMonth() + 1}월</h3>
+              <div className="calendar-controls">
+                <button className="icon-button" aria-label="이전 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={19} /></button>
+                <button className="button secondary compact" onClick={() => setMonth(new Date())}>이번 달</button>
+                <button className="icon-button" aria-label="다음 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight size={19} /></button>
+              </div>
+            </div>
+            <div className="calendar-grid">
+              {['일', '월', '화', '수', '목', '금', '토'].map(day => <div className="weekday" key={day}>{day}</div>)}
+              {Array.from({ length: new Date(month.getFullYear(), month.getMonth(), 1).getDay() }, (_, index) => <div key={'blank' + index} className="calendar-day muted" />)}
+              {Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, index) => {
+                const date = dateKey(new Date(month.getFullYear(), month.getMonth(), index + 1));
+                return <div className={`calendar-day ${date === today ? 'is-today' : ''}`} key={date}><span>{index + 1}</span>
+                  {monthEvents.filter(event => event.data.date === date).map(event => <button key={event.id} className={`calendar-event ${event.kind === 'job' ? 'amber' : 'violet'}`} onClick={() => showEvent(event)}>{event.data.time} {event.title}</button>)}
+                </div>;
+              })}
+            </div>
+          </section>
+          <section className="panel month-agenda">
+            <div className="panel-head"><h3>이달의 일정</h3><span className="count">{monthEvents.length}</span></div>
+            {monthEvents.map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
+              <span className="date-box"><small>{month.getMonth() + 1}월</small><strong>{Number(event.data.date.slice(8))}</strong></span>
+              <span><strong>{event.title}</strong><small>{event.data.category}{event.data.time && ' · ' + event.data.time}</small></span>
+            </button>)}
+            {!monthEvents.length && <Empty text="이달에 등록된 일정이 없어요." />}
+          </section>
+        </div>}
+
+        {page === 'resources' && <>
+          <div className="section-controls"><div className="segmented" aria-label="자료 종류">
+            <button aria-pressed={resourceView === 'links'} onClick={() => setResourceView('links')}><Link2 size={16} />공유 링크 <span className="count">{resources.length}</span></button>
+            <button aria-pressed={resourceView === 'files'} onClick={() => setResourceView('files')}><Folder size={16} />공유 파일 <span className="count">{libraryFiles.length}</span></button>
+          </div></div>
+          {resourceView === 'links' ? <section className="panel list-panel">
+            <div className="table-scroll"><table className="data-table resource-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">자료명</th><th role="columnheader" scope="col">분류</th><th role="columnheader" scope="col">등록일</th><th role="columnheader" scope="col"><span className="sr-only">링크</span></th></tr></thead>
+              <tbody role="rowgroup">{visible(resources).slice().reverse().map(resource => <tr role="row" key={resource.id}>
+                <td role="cell"><div className="row-identity"><span className="tile-icon blue"><Link2 size={19} /></span><span><strong>{resource.title}</strong>{resource.data.note && <small>{resource.data.note}</small>}</span></div></td>
+                <td role="cell"><span className="pill">{resource.data.subject || '공통'}</span></td>
+                <td role="cell">{new Date(resource.created_at).toLocaleDateString('ko-KR')}</td>
+                <td role="cell">{safeUrl(resource.data.url) && <a className="text-button" href={safeUrl(resource.data.url)} target="_blank" rel="noreferrer">자료 열기 <ArrowUpRight size={15} /></a>}</td>
+              </tr>)}</tbody>
+            </table></div>
+            {!visible(resources).length && <Empty text={resources.length ? '조건에 맞는 링크가 없어요.' : '아직 공유한 링크가 없어요.'} />}
+          </section> : <section className="panel file-panel">
+            <div className="panel-head"><h3><Folder size={18} />공유 파일</h3></div>
+            {uploadForm}{attachList('library')}
+            {!libraryFiles.length && <Empty text="아직 업로드한 파일이 없어요." />}
+          </section>}
+        </>}
+
+        {page === 'documents' && (selected ? <div className="document-layout">
+          <section className="panel editor">
+            <div className="panel-head">
+              <button className="text-button" onClick={() => { setSelected(null); setHistory(false); }}><ChevronLeft size={16} />문서 목록</button>
+              <div className="editor-actions"><button className="button secondary compact" aria-expanded={history} onClick={() => setHistory(!history)}><History size={16} />버전 기록</button><button className="button compact" onClick={() => void saveDoc()} disabled={busy}>새 버전 저장</button></div>
+            </div>
+            <input className="doc-title" aria-label="문서 제목" value={docTitle} onChange={event => setDocTitle(event.target.value)} maxLength={200} />
+            <span className="pill">v{selected.data.version} · Markdown</span>
+            <textarea aria-label="문서 내용" value={docText} onChange={event => setDocText(event.target.value)} maxLength={100000} />
+          </section>
+          {history && <aside className="panel history-panel"><div className="panel-head"><h3>버전 기록</h3></div>
+            {of('document').filter(entry => (entry.data.parent || entry.id) === (selected.data.parent || selected.id)).slice().reverse().map(entry =>
+              <button className="history-item" key={entry.id} onClick={() => {
+                setDocTitle(entry.title);
+                setDocText(entry.data.content);
+                say(`v${entry.data.version}을 불러왔어요. 저장하면 새 버전이 됩니다.`);
+              }}><span className="pill">v{entry.data.version}</span>{new Date(entry.created_at).toLocaleString('ko-KR')}</button>
+            )}
+          </aside>}
+        </div> : <section className="panel list-panel">
+          <div className="list-title"><h3>스터디 문서</h3><span className="count">{visible(docs).length}</span></div>
+          {visible(docs).slice().reverse().map(doc => <button className="document-row" key={doc.id} onClick={() => docOpen(doc)}>
+            <span className="tile-icon violet"><FileText size={21} /></span>
+            <span className="document-row-copy"><strong>{doc.title}</strong><small>{doc.data.content?.trim() || '내용 없음'}</small></span>
+            <span className="pill">v{doc.data.version}</span><time>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time><ChevronRight size={17} />
+          </button>)}
+          {!visible(docs).length && <Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} />}
+        </section>)}
+
+        {page === 'chat' && <div className="messenger">
+          <aside className="chat-rooms" aria-label="채팅방">
+            <h3>채팅방</h3>
+            <div className="chat-room active"><span className="tile-icon violet"><MessagesSquare size={19} /></span><span><strong>스터디 라운지</strong><small>{spaceName}</small></span></div>
+          </aside>
+          <section className="chat-panel">
+            <div className="panel-head"><h3>스터디 라운지</h3><span className="pill">{demo ? '로컬 데모' : '실시간 채팅'}</span></div>
+            <div className="messages" role="log" aria-label="채팅 메시지">
+              {of('message').map(message => <div className={`message ${message.created_by === (user?.id ?? 'demo') ? 'mine' : ''}`} key={message.id}>
+                <span className="avatar">{message.data.author?.slice(0, 1)}</span>
+                <div><small>{message.data.author} <time>{new Date(message.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</time></small><p>{message.title}</p></div>
+              </div>)}
+              {!of('message').length && <Empty text="스터디원에게 첫 인사를 남겨 보세요." />}
+            </div>
+            <form onSubmit={send} className="chat-input">
+              <input aria-label="메시지" value={chat} onChange={event => setChat(event.target.value)} placeholder="메시지를 입력하세요" maxLength={5000} required />
+              <button className="button" disabled={busy || !chat.trim()} aria-label="메시지 보내기"><Send size={18} /></button>
+            </form>
+          </section>
+        </div>}
+
+        {page === 'agent' && <div className="agent-layout">
+          <aside className="panel agent-templates">
+            <div className="panel-head"><h3><Sparkles size={17} />질문 템플릿</h3></div>
+            {agentTemplates.map(({ title, text, Icon }) => <button className="agent-template" key={title} onClick={() => setPrompt(text)}>
+              <span className="tile-icon violet"><Icon size={18} /></span><strong>{title}</strong><ChevronRight size={15} />
+            </button>)}
+          </aside>
+          <section className="panel agent-panel">
+            <div className="panel-head"><h3>AI에게 질문하기</h3><span className="pill">하루 10회</span></div>
+            <label>질문<textarea value={prompt} onChange={event => setPrompt(event.target.value)} maxLength={4000} placeholder="공부 계획, 노트 요약, 면접 준비에 대해 질문하세요." /></label>
+            <div className="agent-footer"><small>직접 입력한 질문만 AI 제공자에게 보내요.</small><button className="button" onClick={() => void ask()} disabled={busy || !prompt.trim()}><Sparkles size={16} />{busy ? '생각하고 있어요…' : 'AI에게 물어보기'}</button></div>
+            {answer && <div className="agent-answer" aria-live="polite">{answer}</div>}
+          </section>
+        </div>}
+      </main>
+    </div>
  {notice&&<div role="status" className="toast">{notice}<button aria-label="알림 닫기" onClick={()=>setNotice('')}><X size={16}/></button></div>}
- {modal&&<div className="modal-overlay" onClick={()=>{if(!busy)setModal(null);}}><section role="dialog" aria-modal="true" aria-label={modal==='settings'?'스터디 설정':labels[modal]??'항목'} className="modal" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{modal==='settings'?'스터디 설정':selected?.kind==='event'?'일정 상세':`${labels[modal]} 추가`}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setModal(null)}><X size={21}/></button></div>{modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{['준비 중','지원 완료','면접 중','완료'].map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{['resource','task'].includes(modal)&&<label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
- {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{['준비 중','지원 완료','면접 중','완료'].map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
+ {modal&&<div className="modal-overlay" onClick={()=>{if(!busy)setModal(null);}}><section role="dialog" aria-modal="true" aria-label={modal==='settings'?'스터디 설정':labels[modal]??'항목'} className="modal" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{modal==='settings'?'스터디 설정':selected?.kind==='event'?'일정 상세':`${labels[modal]} 추가`}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setModal(null)}><X size={21}/></button></div>{modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{['resource','task','document'].includes(modal)&&<label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
+ {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
  </div>;
 }
-function Empty({text}:{text:string}){return <div className="empty"><Clover size={25}/><p>{text}</p></div>;}
+function Brand() {
+  return <span className="brand"><span className="brand-icon"><Clover size={25} /></span><strong>모아</strong></span>;
+}
+
+function Status({ value }: { value: string }) {
+  const status = value || '준비 중';
+  const color = status === '완료' || status === '지원 완료' ? 'blue' :
+    status === '진행 중' ? 'violet' : status === '면접 중' ? 'amber' : 'neutral';
+  return <span className={`status-pill ${color}`}><span />{status}</span>;
+}
+
+function Empty({ text }: { text: string }) {
+  return <div className="empty"><Inbox size={24} /><p>{text}</p></div>;
+}

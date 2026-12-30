@@ -346,9 +346,9 @@ form > small { display: block; margin-top: 10px; }
 .search { display: flex; align-items: center; gap: 9px; flex: 1 1 220px; color: var(--muted); max-width: 440px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
 .search input { width: 100%; padding-left: 0; border: 0; }
 .toolbar select { min-width: 115px; }
-.resource-toolbar .search:has(input:focus-visible) { border-color: var(--muted); }
-.resource-toolbar .search input:focus-visible { outline: none; }
-.resource-toolbar select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
+.category-toolbar .search:has(input:focus-visible) { border-color: var(--muted); }
+.category-toolbar .search input:focus-visible { outline: none; }
+.category-toolbar select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 .list-panel { padding: 0; overflow: hidden; }
 .list-title { display: flex; align-items: center; gap: 8px; padding: 14px 17px; }
 .table-scroll { overflow-x: auto; }
@@ -410,6 +410,9 @@ form > small { display: block; margin-top: 10px; }
 .editor { flex: 1; }
 .editor-actions { display: flex; gap: 7px; align-items: center; }
 .doc-title { display: block; width: 100%; font-size: 24px; font-weight: 700; border: 0; padding: 12px 0; }
+.editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.editor-meta label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.editor-meta select { min-width: 106px; }
 .editor textarea { display: block; width: 100%; margin-top: 12px; min-height: 420px; background: var(--surface-subtle); }
 .history-panel { width: 245px; flex-shrink: 0; }
 .history-item { width: 100%; display: flex; gap: 6px; align-items: center; padding: 9px 0; text-align: left; border-bottom: 1px solid var(--border); font-size: 12px; }

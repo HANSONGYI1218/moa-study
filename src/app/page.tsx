@@ -56,6 +56,7 @@ const agentTemplates = [
 ];
 export default function Home(){
  const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
+ const [docCategory, setDocCategory] = useState<ReturnType<typeof resourceCategory>>('기타');
  const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
  const [resourceView, setResourceView] = useState<'links' | 'files'>('links');
  const { profiles, refreshProfiles } = useWorkspaceProfiles(workspace?.id, page);
@@ -158,7 +159,7 @@ export default function Home(){
  const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource'){data.subject=resourceCategory(data.subject);setResourceView('links');}if(modal==='document'){const id=uid();await add('document',title,{...data,parent:id,version:'1'},id);}else if(modal&&modal!=='settings'&&modal!=='profile')await add(modal,title,{...data,author:user ? currentName : '나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
+ async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource'){data.subject=resourceCategory(data.subject);setResourceView('links');}if(modal==='document'){const id=uid();await add('document',title,{...data,subject:resourceCategory(data.subject),parent:id,version:'1'},id);}else if(modal&&modal!=='settings'&&modal!=='profile')await add(modal,title,{...data,author:user ? currentName : '나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const rawCategory=String(f.get('category')??'');const parent=selected?.id??'library';const category=parent==='library'?resourceCategory(rawCategory):rawCategory||'이력서';await add('attachment',file.name,{path,original:file.name,parent,category,author:currentName,version:String(of('attachment').filter(a=>a.data.parent===parent&&(parent==='library'?resourceCategory(a.data.category):a.data.category)===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
@@ -182,9 +183,40 @@ export default function Home(){
      return '채팅방을 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
    }
  }
- async function saveDoc(){if(!selected||!docTitle.trim()||busy)return;setBusy(true);try{const root=selected.data.parent||selected.id;const versions=of('document').filter(e=>(e.data.parent||e.id)===root);const version=Math.max(...versions.map(v=>Number(v.data.version)||1))+1;const entry=await add('document',docTitle.trim(),{...selected.data,content:docText,parent:root,version:String(version)});setSelected(entry);say(`v${version}으로 저장했어요.`);}catch{say('문서를 저장하지 못했어요.');}finally{setBusy(false);}}
+ async function saveDoc() {
+   if (!selected || !docTitle.trim() || busy) return;
+   setBusy(true);
+   try {
+     const root = selected.data.parent || selected.id;
+     const versions = of('document').filter(entry => (entry.data.parent || entry.id) === root);
+     const version = Math.max(1, ...versions.map(entry => Number(entry.data.version) || 1)) + 1;
+     const entry = await add('document', docTitle.trim(), {
+       ...selected.data,
+       content: docText,
+       subject: docCategory,
+       parent: root,
+       version: String(version),
+     });
+     setSelected(entry);
+     say(`v${version}으로 저장했어요.`);
+   } catch {
+     say('문서를 저장하지 못했어요.');
+   } finally {
+     setBusy(false);
+   }
+ }
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
- function docOpen(e:Entry){setSelected(e);setDocText(e.data.content);setDocTitle(e.title);setHistory(false);}
+ function loadDocDraft(entry: Entry) {
+   setDocTitle(entry.title);
+   setDocText(entry.data.content ?? '');
+   setDocCategory(resourceCategory(entry.data.subject));
+ }
+
+ function docOpen(entry: Entry) {
+   setSelected(entry);
+   loadDocDraft(entry);
+   setHistory(false);
+ }
  function authorName(entry: Entry) {
    if (user?.id === entry.created_by) return currentName;
    return profiles?.get(entry.created_by)?.display_name || entry.data.author || '스터디 멤버';
@@ -194,15 +226,15 @@ export default function Home(){
    return { name: authorName(entry), avatarUrl: profiles?.get(entry.created_by)?.avatar_url };
  }
 
- function matchesResource(entry: Entry) {
-   const originalCategory = entry.kind === 'resource' ? entry.data.subject : entry.data.category;
+ function matchesCategoryFilter(entry: Entry) {
+   const originalCategory = entry.kind === 'attachment' ? entry.data.category : entry.data.subject;
    const category = resourceCategory(originalCategory);
-   const text = [entry.title, entry.data.note, category, originalCategory, authorName(entry)].join(' ').toLowerCase();
+   const text = [entry.title, entry.data.note, entry.data.content, category, originalCategory, authorName(entry)].join(' ').toLowerCase();
    return (filter === '전체' || category === filter) && text.includes(query.trim().toLowerCase());
  }
 
  const attachList = (parent: string) => <div className="attachments">
-   {of('attachment').filter(entry => entry.data.parent === parent && (parent !== 'library' || matchesResource(entry))).reverse().map(entry =>
+   {of('attachment').filter(entry => entry.data.parent === parent && (parent !== 'library' || matchesCategoryFilter(entry))).reverse().map(entry =>
      <button className="file-row" key={entry.id} onClick={() => void download(entry)}>
        <FileText size={17} />
        <span>{entry.title}<small>{parent === 'library' ? resourceCategory(entry.data.category) : entry.data.category} · v{entry.data.version} · {(Number(entry.data.size)/1024).toFixed(0)} KB{parent === 'library' && ' · 올린 사람 ' + authorName(entry)}</small></span>
@@ -231,7 +263,8 @@ export default function Home(){
   const action = pageActions[page];
   const resources = of('resource');
   const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
-  const visibleLinks = resources.filter(matchesResource);
+  const visibleLinks = resources.filter(matchesCategoryFilter);
+  const visibleDocs = docs.filter(matchesCategoryFilter);
   const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item)).reverse().slice(0, 5);
   const monthKey = dateKey(month).slice(0, 7);
   const monthEvents = events.filter(event => event.data.date?.startsWith(monthKey))
@@ -376,10 +409,10 @@ export default function Home(){
         />}
 
         {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) &&
-          <div className={page === 'resources' ? 'toolbar resource-toolbar' : 'toolbar'}>
+          <div className={page === 'jobs' ? 'toolbar' : 'toolbar category-toolbar'}>
             <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'jobs' ? '회사명이나 공고 검색' : page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
             <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
-              {['전체', ...(page === 'jobs' ? jobStatuses : page === 'resources' ? resourceCategories : subjects)].map(value => <option key={value}>{value}</option>)}
+              {['전체', ...(page === 'jobs' ? jobStatuses : resourceCategories)].map(value => <option key={value}>{value}</option>)}
             </select>
           </div>}
 
@@ -481,7 +514,7 @@ export default function Home(){
           </section> : <section className="panel file-panel">
             <div className="panel-head"><h3><Folder size={18} />공유 파일</h3></div>
             {uploadForm}{attachList('library')}
-            {!libraryFiles.some(matchesResource) && <Empty text={libraryFiles.length ? '조건에 맞는 파일이 없어요.' : '아직 업로드한 파일이 없어요.'} />}
+            {!libraryFiles.some(matchesCategoryFilter) && <Empty text={libraryFiles.length ? '조건에 맞는 파일이 없어요.' : '아직 업로드한 파일이 없어요.'} />}
           </section>}
         </>}
 
@@ -492,26 +525,32 @@ export default function Home(){
               <div className="editor-actions"><button className="button secondary compact" aria-expanded={history} onClick={() => setHistory(!history)}><History size={16} />버전 기록</button><button className="button compact" onClick={() => void saveDoc()} disabled={busy}>새 버전 저장</button></div>
             </div>
             <input className="doc-title" aria-label="문서 제목" value={docTitle} onChange={event => setDocTitle(event.target.value)} maxLength={200} />
-            <span className="pill">v{selected.data.version} · Markdown</span>
+            <div className="editor-meta">
+              <label>문서 구분<select value={docCategory}
+                onChange={event => setDocCategory(resourceCategory(event.target.value))} disabled={busy}>
+                {resourceCategories.map(category => <option key={category}>{category}</option>)}
+              </select></label>
+              <span className="pill">v{selected.data.version} · Markdown</span>
+            </div>
             <textarea aria-label="문서 내용" value={docText} onChange={event => setDocText(event.target.value)} maxLength={100000} />
           </section>
           {history && <aside className="panel history-panel"><div className="panel-head"><h3>버전 기록</h3></div>
             {of('document').filter(entry => (entry.data.parent || entry.id) === (selected.data.parent || selected.id)).slice().reverse().map(entry =>
               <button className="history-item" key={entry.id} onClick={() => {
-                setDocTitle(entry.title);
-                setDocText(entry.data.content);
+                loadDocDraft(entry);
                 say(`v${entry.data.version}을 불러왔어요. 저장하면 새 버전이 됩니다.`);
               }}><span className="pill">v{entry.data.version}</span>{new Date(entry.created_at).toLocaleString('ko-KR')}</button>
             )}
           </aside>}
         </div> : <section className="panel list-panel">
-          <div className="list-title"><h3>스터디 문서</h3><span className="count">{visible(docs).length}</span></div>
-          {visible(docs).slice().reverse().map(doc => <button className="document-row" key={doc.id} onClick={() => docOpen(doc)}>
+          <div className="list-title"><h3>스터디 문서</h3><span className="count">{visibleDocs.length}</span></div>
+          {visibleDocs.slice().reverse().map(doc => <button className="document-row" key={doc.id} onClick={() => docOpen(doc)}>
             <span className="tile-icon violet"><FileText size={21} /></span>
             <span className="document-row-copy"><strong>{doc.title}</strong><small>{doc.data.content?.trim() || '내용 없음'}</small></span>
+            <span className="pill">{resourceCategory(doc.data.subject)}</span>
             <span className="pill">v{doc.data.version}</span><time>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time><ChevronRight size={17} />
           </button>)}
-          {!visible(docs).length && <Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} />}
+          {!visibleDocs.length && <Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} />}
         </section>)}
 
         {page === 'chat' && <Chat rooms={rooms} room={activeRoom} messages={messages.filter(message => roomOf(message) === activeRoom.id)}
@@ -543,7 +582,7 @@ export default function Home(){
    void refreshProfiles();
    setModal(null);
    say('프로필을 저장했어요.');
- }} /> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{modal === 'resource' && <label>자료 구분<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{['task','document'].includes(modal)&&<label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
+ }} /> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
  </div>;
 }

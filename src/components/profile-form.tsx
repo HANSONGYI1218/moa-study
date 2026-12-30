@@ -15,15 +15,17 @@ export function ProfileAvatar({ name, src }: { name: string; src?: string }) {
   </span>;
 }
 
-export default function ProfileForm({ user, avatarUrl, onSaved }: {
+export default function ProfileForm({ user, avatarUrl, saving, disabled, onSavingChange, onSaved }: {
   user: User;
   avatarUrl?: string;
+  saving: boolean;
+  disabled: boolean;
+  onSavingChange: (saving: boolean) => void;
   onSaved: (user: User) => void;
 }) {
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState<string>();
   const [removePhoto, setRemovePhoto] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const name = displayName(user);
   const currentPath: string | undefined =
@@ -50,14 +52,14 @@ export default function ProfileForm({ user, avatarUrl, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase || busy) return;
+    if (!supabase || disabled) return;
     const form = new FormData(event.currentTarget);
     const newName = String(form.get('displayName') ?? '').trim();
     if (!newName || newName.length > 40) {
       setError('이름을 1~40자로 입력해 주세요.');
       return;
     }
-    setBusy(true);
+    onSavingChange(true);
     setError('');
     const storage = supabase.storage.from('study-avatars');
     let uploaded: string | undefined;
@@ -77,7 +79,7 @@ export default function ProfileForm({ user, avatarUrl, onSaved }: {
       if (uploaded) void storage.remove([uploaded]);
       setError(failure instanceof Error ? failure.message : '프로필을 저장하지 못했어요.');
     } finally {
-      setBusy(false);
+      onSavingChange(false);
     }
   }
 
@@ -88,17 +90,17 @@ export default function ProfileForm({ user, avatarUrl, onSaved }: {
         <label className="photo-input">
           <span><Camera size={16} />사진 선택</span>
           <input type="file" aria-label="프로필 사진" accept="image/jpeg,image/png,image/webp"
-            onChange={event => { choosePhoto(event.target.files?.[0]); event.target.value = ''; }} disabled={busy} />
+            onChange={event => { choosePhoto(event.target.files?.[0]); event.target.value = ''; }} disabled={disabled} />
         </label>
         {(file || (currentPath && !removePhoto)) && <button type="button" className="text-button"
-          onClick={() => { setFile(undefined); setPreview(undefined); setRemovePhoto(true); }} disabled={busy}>
+          onClick={() => { setFile(undefined); setPreview(undefined); setRemovePhoto(true); }} disabled={disabled}>
           사진 제거
         </button>}
         <small>JPG, PNG, WebP · 최대 2MB</small>
       </div>
     </div>
-    <label>표시 이름<input name="displayName" defaultValue={name} maxLength={40} autoComplete="nickname" required disabled={busy} /></label>
+    <label>표시 이름<input name="displayName" defaultValue={name} maxLength={40} autoComplete="nickname" required disabled={disabled} /></label>
     {error && <p className="notice-inline" role="alert">{error}</p>}
-    <button className="button full" disabled={busy}>{busy ? '저장 중…' : '프로필 저장'}</button>
+    <button className="button full" disabled={disabled}>{saving ? '저장 중…' : '프로필 저장'}</button>
   </form>;
 }

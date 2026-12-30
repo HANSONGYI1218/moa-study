@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
-import { Tabs } from '@base-ui/react/tabs';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
+import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import MemberStack from '@/components/member-stack';
@@ -13,19 +13,23 @@ import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
-import { eventColor, scheduleDates, scheduleEndDate } from '@/lib/schedule';
+import { scheduleAuthorIds, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'settings' | 'invite' | 'connection';
+type Modal = Kind | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
-const subjects = ['공통', 'AWS SAA', 'CKA', '영어', '취업'];
-const modalLabels: Partial<Record<Modal, string>> = { settings: '환경설정', invite: '멤버 초대', connection: '연결 안내' };
+const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류', scrum: '분류' };
+const modalLabels: Partial<Record<Modal, string>> = { profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
-const taskStatuses = ['할 일', '진행 중', '완료'];
+const taskStatuses = [
+  { label: '할 일', tone: 'todo' },
+  { label: '진행 중', tone: 'doing' },
+  { label: '완료', tone: 'done' },
+] as const;
 const navGroups: { name: string; pages: Page[] }[] = [
   { name: '프로젝트', pages: ['home', 'jobs', 'plan', 'calendar'] },
   { name: '자료와 대화', pages: ['resources', 'documents', 'chat', 'agent'] },
@@ -174,7 +178,7 @@ export default function Home(){
  function open(kind:Kind){setSelected(null);setModal(kind);}
  async function submit(event: FormEvent<HTMLFormElement>) {
    event.preventDefault();
-   if (busy || !modal || modal === 'settings' || modal === 'invite' || modal === 'connection') return;
+   if (busy || !modal || modal === 'profile' || modal === 'workspace' || modal === 'invite' || modal === 'connection') return;
 
    const form = new FormData(event.currentTarget);
    const data: Record<string, string> = {};
@@ -187,6 +191,7 @@ export default function Home(){
 
    setBusy(true);
    try {
+     let author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (modal === 'event') {
        if (!data.date || !data.endDate || data.endDate < data.date) {
@@ -195,17 +200,22 @@ export default function Home(){
        if (data.date === data.endDate && data.time && data.endTime && data.endTime < data.time) {
          throw Error('종료 시간을 시작 시간과 같거나 이후로 설정해 주세요.');
        }
-       data.color = eventColor(data.color).value;
+       const authorIds = scheduleAuthorIds(data.authorIds);
+       const authors = members.filter(member => authorIds.includes(member.id));
+       if (!authors.length) throw Error('작성자를 한 명 이상 선택해 주세요.');
+       const category = resourceCategory(data.category);
+       data.category = category;
+       data.color = scheduleCategoryTones[category];
+       data.authorIds = JSON.stringify(authors.map(member => member.id));
+       author = authors.map(member => member.name).join(', ');
      }
+     if (subjectLabels[modal]) data.subject = resourceCategory(data.subject);
      if (modal === 'scrum') setPlanView('scrum');
-     if (modal === 'resource') {
-       data.subject = resourceCategory(data.subject);
-     }
      if (modal === 'document') {
        const id = uid();
-       await add('document', title, { ...data, subject: resourceCategory(data.subject), parent: id, version: '1' }, id);
+       await add('document', title, { ...data, parent: id, version: '1' }, id);
      } else {
-       await add(modal, title, { ...data, author: user ? currentName : '나' });
+       await add(modal, title, { ...data, author });
      }
      if (modal === 'event' && page === 'calendar') {
        const [year, monthNumber, day] = data.date.split('-').map(Number);
@@ -388,8 +398,17 @@ export default function Home(){
     .map(([id, profile]) => ({ id, name: profile.display_name, avatarUrl: profile.avatar_url }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
+  function scheduleAuthorNames(entry: Entry) {
+    const names = scheduleAuthorIds(entry.data.authorIds).map(id => members.find(member => member.id === id)?.name);
+    if (names.length && names.every(Boolean)) return names.join(', ');
+    return entry.data.author || members.find(member => member.id === entry.created_by)?.name;
+  }
+  const selectedEventAuthors = selected?.kind === 'event' ? scheduleAuthorNames(selected) : undefined;
   const action = pageActions[page];
   const libraryItems = items.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
+  const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
+    <Plus size={17} aria-hidden="true" />{action.label}
+  </button>;
   const visibleDocs = docs.filter(matchesCategoryFilter);
   const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
@@ -479,8 +498,29 @@ export default function Home(){
       </div>
       <div className="space-switch">
         <span className="space-avatar"><Clover size={21} /></span>
-        <div><strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small></div>
-        <button className="icon-button" aria-label="환경설정" title="환경설정" onClick={() => setModal('settings')}><Settings size={16} /></button>
+        {workspaces.length > 1 ? <button className="workspace-label" onClick={() => setModal('workspace')}>
+          <strong>{spaceName}</strong><small>스터디 전환 <ChevronDown size={11} aria-hidden="true" /></small>
+        </button> : <div className="workspace-label">
+          <strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small>
+        </div>}
+        <AccountMenu.Root modal={false}>
+          <AccountMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
+            <Settings size={16} aria-hidden="true" />
+          </AccountMenu.Trigger>
+          <AccountMenu.Portal>
+            <AccountMenu.Positioner className="account-menu-positioner" align="end" sideOffset={6}>
+              <AccountMenu.Popup className="account-menu" aria-label="환경설정">
+                <AccountMenu.Item className="account-menu-item" onClick={() => setModal('profile')}>
+                  <UserRound size={16} aria-hidden="true" />프로필 수정
+                </AccountMenu.Item>
+                <AccountMenu.Separator className="account-menu-separator" />
+                <AccountMenu.Item className="account-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
+                  <LogOut size={16} aria-hidden="true" />로그아웃
+                </AccountMenu.Item>
+              </AccountMenu.Popup>
+            </AccountMenu.Positioner>
+          </AccountMenu.Portal>
+        </AccountMenu.Root>
       </div>
       {navGroups.map(({ name, pages }) => <nav className="nav-group" key={name} aria-label={name}>
         <div className="nav-label">{name}</div>
@@ -492,15 +532,15 @@ export default function Home(){
       </nav>)}
       <div className="sidebar-account">
         <ThemeToggle />
-        <button className="profile" onClick={() => setModal('settings')}>
+        <button className="profile" onClick={() => setModal('profile')} disabled={modalBusy}>
           <ProfileAvatar name={currentName} src={currentAvatar} />
           <span><strong>{currentName}</strong><small>{demo ? '로컬 데모' : '프로필 수정'}</small></span>
-          <Settings size={16} />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
     </aside>
 
-    <div className="main-shell">
+    <div className={`main-shell${page === 'calendar' ? ' calendar-page' : ''}`}>
       <header className="topbar">
         <div className="breadcrumbs">
           <button className="icon-button mobile-toggle" aria-label={unreadTotal ? `메뉴 열기, 읽지 않은 메시지 ${unreadTotal}개` : '메뉴 열기'} onClick={() => setMobile(true)}><Menu size={21} />{unreadTotal > 0 && <span className="unread-dot" />}</button>
@@ -515,19 +555,20 @@ export default function Home(){
           </button>
         </div>
       </header>
-      <section className="workspace-header">
+      {page === 'home' && <section className="workspace-header">
         <div className="workspace-heading">
           <div className="workspace-heading-copy">
             <span className="heading-icon"><Clover size={30} /></span>
             <div><h1>{spaceName}</h1><p>취업 준비 · 영어 · AWS SAA · CKA</p></div>
           </div>
-          {action && <button className="button" onClick={() => open(action.kind)}><Plus size={17} />{action.label}</button>}
+          {actionButton}
         </div>
-      </section>
+      </section>}
       <main className="content">
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('connection')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
         {page !== 'home' && <div className="page-heading">
-          <div><h2>{currentPage[1]}</h2><p>{pageDescriptions[page]}</p></div>
+          <div><h1>{currentPage[1]}</h1><p>{pageDescriptions[page]}</p></div>
+          {actionButton}
         </div>}
 
         {page === 'home' && <HomeDashboard
@@ -571,21 +612,32 @@ export default function Home(){
             <button className="button secondary" onClick={() => open('scrum')}><Plus size={16} />스크럼 작성</button>
           </div>
           {planView === 'board' ? <div className="kanban">
-            {taskStatuses.map(status => <section className="kanban-col" key={status}>
-              <div className="kanban-head"><Status value={status} /><span className="count">{tasks.filter(task => task.data.status === status).length}</span></div>
+            {taskStatuses.map(({ label: status, tone }) => <section className="kanban-col" key={status}>
+              <div className="kanban-head">
+                <span className={`status-pill task-status-${tone}`}><span aria-hidden="true" />{status}</span>
+                <span className="count">{tasks.filter(task => task.data.status === status).length}</span>
+              </div>
               {tasks.filter(task => task.data.status === status).map(task => <article className="task-card" key={task.id}>
-                <span className="pill">{task.data.subject || '공통'}</span><h3>{task.title}</h3>
+                <span className="pill">{resourceCategory(task.data.subject)}</span><h3>{task.title}</h3>
                 {task.data.note && <p>{task.data.note}</p>}
                 <div className="task-meta"><span><Users size={14} />{task.data.author || '나'}</span><span><CalendarDays size={14} />{task.data.date || '마감 미정'}</span></div>
-                <select aria-label={task.title + ' 상태'} value={task.data.status} onChange={event => void update(task, { ...task.data, status: event.target.value })}>
-                  {taskStatuses.map(state => <option key={state}>{state}</option>)}
-                </select>
+                <TaskStatusSelect label={`${task.title} 상태`} value={task.data.status}
+                  onChange={status => void update(task, { ...task.data, status })} />
               </article>)}
               {!tasks.some(task => task.data.status === status) && <div className="column-empty">등록된 할 일이 없어요.</div>}
             </section>)}
           </div> : <div className="scrum-feed">
             {of('scrum').slice().reverse().map(scrum => <article className="panel" key={scrum.id}>
-              <div className="panel-head"><div className="row-identity"><span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span><div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div></div><span className="pill">{scrum.data.date}</span></div>
+              <div className="panel-head">
+                <div className="row-identity">
+                  <span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span>
+                  <div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div>
+                </div>
+                <div className="scrum-meta">
+                  <span className="pill">{resourceCategory(scrum.data.subject)}</span>
+                  {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
+                </div>
+              </div>
               <div className="scrum-body">
                 <div><strong>어제 한 일</strong><p>{scrum.data.yesterday || '—'}</p></div>
                 <div><strong>오늘 할 일</strong><p>{scrum.data.today || '—'}</p></div>
@@ -617,8 +669,8 @@ export default function Home(){
                   <span aria-current={date === today ? 'date' : undefined}>{day.getDate()}</span>
                   {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
                     <button type="button" key={event.id}
-                      className={`calendar-event schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}
-                      title={`${event.title} · ${scheduleDates(event)}`} onClick={() => showEvent(event)}>
+                      className={`calendar-event schedule-tone-${scheduleTone(event)}`}
+                      title={[event.title, event.data.category, scheduleDates(event)].filter(Boolean).join(' · ')} onClick={() => showEvent(event)}>
                       {date === event.data.date && event.data.time ? event.data.time + ' ' : ''}{event.title}
                     </button>
                   )}
@@ -628,12 +680,19 @@ export default function Home(){
           </section>
           <section className="panel month-agenda">
             <div className="panel-head"><h3>이달의 일정</h3><span className="count">{monthEvents.length}</span></div>
-            {monthEvents.map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
-              <span className={`date-box schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}>
-                <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
-              </span>
-              <span><strong>{event.title}</strong><small>{event.data.category} · {scheduleDates(event)}</small></span>
-            </button>)}
+            {monthEvents.map(event => {
+              const authors = event.kind === 'event' ? scheduleAuthorNames(event) : undefined;
+              return <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
+                <span className={`date-box schedule-tone-${scheduleTone(event)}`}>
+                  <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
+                </span>
+                <span>
+                  <strong>{event.title}</strong>
+                  <small>{event.data.category} · {scheduleDates(event)}</small>
+                  {authors && <small>작성자 {authors}</small>}
+                </span>
+              </button>;
+            })}
             {!monthEvents.length && <Empty text="이달에 등록된 일정이 없어요." />}
           </section>
         </div>}
@@ -711,34 +770,24 @@ export default function Home(){
        <h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2>
        <button className="icon-button" aria-label="닫기" onClick={() => setModal(null)} disabled={modalBusy}><X size={21} /></button>
      </div>
-     {modal === 'settings' ? <>
-       <Tabs.Root defaultValue="profile">
-         <Tabs.List className="segmented settings-tabs" aria-label="환경설정 메뉴">
-           <Tabs.Tab value="profile" disabled={modalBusy}>프로필 수정</Tabs.Tab>
-           {workspaces.length > 1 && <Tabs.Tab value="workspace" disabled={modalBusy}>스터디 전환</Tabs.Tab>}
-         </Tabs.List>
-         <Tabs.Panel value="profile" className="settings-panel" keepMounted>
-           {user ? <ProfileForm user={user} avatarUrl={currentAvatar} saving={busy} disabled={modalBusy} onSavingChange={setBusy} onSaved={updated => {
-             setUser(updated);
-             void refreshProfiles();
-             setModal(null);
-             say('프로필을 저장했어요.');
-           }} /> : <p>공유 모드에서 로그인하면 프로필을 수정할 수 있어요.</p>}
-         </Tabs.Panel>
-         {workspaces.length > 1 && <Tabs.Panel value="workspace" className="settings-panel">
-           <label>현재 스터디<select value={workspace?.id} onChange={event => {
-             setWorkspace(workspaces.find(space => space.id === event.target.value) ?? null);
-           }} disabled={modalBusy}>
-             {workspaces.map(space => <option key={space.id} value={space.id}>{space.name}</option>)}
-           </select></label>
-         </Tabs.Panel>}
-       </Tabs.Root>
-       {user && <footer className="settings-footer">
-         <button className="button secondary full settings-signout" onClick={signOut} disabled={modalBusy}>
-           <LogOut size={16} aria-hidden="true" />{signingOut ? '로그아웃 중…' : '로그아웃'}
-         </button>
-       </footer>}
-     </> : modal === 'invite' ? (workspace ? <>
+     {modal === 'profile' ? (user ?
+       <ProfileForm user={user} avatarUrl={currentAvatar} saving={busy} disabled={modalBusy} onSavingChange={setBusy} onSaved={updated => {
+         setUser(updated);
+         void refreshProfiles();
+         setModal(null);
+         say('프로필을 저장했어요.');
+       }} /> : <p>공유 모드에서 로그인하면 프로필을 수정할 수 있어요.</p>
+     ) : modal === 'workspace' ?
+       <label>현재 스터디<select value={workspace?.id} onChange={event => {
+         const next = workspaces.find(space => space.id === event.target.value);
+         if (next) {
+           setWorkspace(next);
+           setModal(null);
+         }
+       }} disabled={modalBusy}>
+         {workspaces.map(space => <option key={space.id} value={space.id}>{space.name}</option>)}
+       </select></label>
+     : modal === 'invite' ? (workspace ? <>
        <p>{workspace.name}</p>
        <label>멤버 초대 코드<input className="invite-code" value={workspace.invite_code} readOnly /></label>
        <small>초대 코드로 참여한 멤버는 스터디의 공고, 지원서, 파일을 볼 수 있어요. 신뢰하는 사람에게 공유해 주세요.</small>
@@ -752,7 +801,27 @@ export default function Home(){
        </div>
      </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'connection' ?
        <p>현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.</p>
-     : selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{scheduleDates(selected, 'full')}</p><span className={`pill schedule-tone-${eventColor(selected.data.color).value}`}><span className="schedule-swatch" aria-hidden="true" />{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal === 'event' && <ScheduleFields initialDate={today} />}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
+     : selected?.kind === 'event' ? <div className="event-detail">
+       <h3>{selected.title}</h3>
+       <p>{scheduleDates(selected, 'full')}</p>
+       <span className={`pill schedule-tone-${scheduleTone(selected)}`}>
+         <span className="schedule-swatch" aria-hidden="true" />{selected.data.category}
+       </span>
+       {selectedEventAuthors && <p className="event-authors">작성자 {selectedEventAuthors}</p>}
+       <p>{selected.data.note}</p>
+     </div> : <form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
+       {subjectLabels[modal] && <label>{subjectLabels[modal]}
+         <select name="subject" defaultValue="기타" disabled={busy}>
+           {resourceCategories.map(category => <option key={category}>{category}</option>)}
+         </select>
+       </label>}
+       {modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}
+       {(modal === 'task' || modal === 'scrum') && <label>{modal === 'scrum' ? '마감 날짜' : '날짜'}
+         <input name="date" type="date" defaultValue={today} required />
+       </label>}
+       {modal === 'event' && <ScheduleFields initialDate={today} members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
+       {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
+       {modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
    </section>
  </div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
@@ -760,6 +829,19 @@ export default function Home(){
 }
 function Brand() {
   return <span className="brand"><span className="brand-icon"><Clover size={25} /></span><strong>모아</strong></span>;
+}
+
+function TaskStatusSelect({ label, value, onChange }: {
+  label?: string;
+  value?: string;
+  onChange?: (status: string) => void;
+}) {
+  return <span className="task-status-select">
+    <span className="task-status-dot" aria-hidden="true" />
+    <select name="status" aria-label={label} value={value} onChange={event => onChange?.(event.target.value)}>
+      {taskStatuses.map(status => <option key={status.label} data-tone={status.tone}>{status.label}</option>)}
+    </select>
+  </span>;
 }
 
 function Status({ value }: { value: string }) {

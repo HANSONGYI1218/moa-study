@@ -4,7 +4,7 @@ import { useId, useRef } from 'react';
 import { Users, X } from 'lucide-react';
 import { ProfileAvatar } from './profile-form';
 
-type Member = {
+export type Member = {
   id: string;
   name: string;
   avatarUrl?: string;

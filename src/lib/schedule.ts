@@ -1,15 +1,31 @@
 import type { Entry } from '@/lib/model';
+import { resourceCategories } from '@/lib/resource-categories';
 
-export const scheduleColors = [
-  { value: 'violet', label: '보라' },
-  { value: 'blue', label: '파랑' },
-  { value: 'green', label: '초록' },
-  { value: 'yellow', label: '노랑' },
-  { value: 'pink', label: '분홍' },
-] as const;
+export const scheduleCategoryTones = {
+  자소서: 'violet',
+  포트폴리오: 'blue',
+  어학: 'green',
+  자격증: 'yellow',
+  면접: 'pink',
+  '기업 분석': 'teal',
+  기타: 'slate',
+} as const satisfies Record<(typeof resourceCategories)[number], string>;
 
-export function eventColor(value: string | undefined) {
-  return scheduleColors.find(color => color.value === value) ?? scheduleColors[0];
+export function scheduleTone(entry: Entry) {
+  if (entry.kind === 'job') return 'deadline';
+  const category = resourceCategories.find(name => name === entry.data.category);
+  if (category) return scheduleCategoryTones[category];
+  return Object.values(scheduleCategoryTones).find(tone => tone === entry.data.color) ?? 'violet';
+}
+
+export function scheduleAuthorIds(value: string | undefined): string[] {
+  if (!value) return [];
+  try {
+    const ids: unknown = JSON.parse(value);
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 export function scheduleEndDate(entry: Entry) {

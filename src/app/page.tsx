@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Send, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import SiteIcon from '@/components/site-icon';
@@ -9,6 +9,8 @@ import ResourceCategoryPicker from '@/components/resource-category-picker';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, fileCategories, linkCategories, useWorkspaceCatalog } from '@/lib/workspace-catalog';
 import HomeDashboard from '@/components/home-dashboard';
+import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
+import { LOUNGE, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
@@ -53,7 +55,7 @@ const agentTemplates = [
   { title: '기술 면접 질문', text: '주니어 클라우드 엔지니어 면접 질문 5개를 내줘.', Icon: BriefcaseBusiness },
 ];
 export default function Home(){
- const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[chat,setChat]=useState(''),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
+ const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
  const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
  const [resourceView, setResourceView] = useState<'links' | 'files'>('links');
  const { customCategories, profiles, refreshProfiles, addCategory } = useWorkspaceCatalog(workspace?.id, page);
@@ -63,14 +65,94 @@ export default function Home(){
  const currentAvatar = user ? profiles?.get(user.id)?.avatar_url : undefined;
  const demo=!supabase; const today=dateKey();
  const say=(s:string)=>setNotice(s);
- const load=useCallback(async(wid:string)=>{if(!supabase)return;const {data,error}=await supabase.from('entries').select('*').eq('workspace_id',wid).order('created_at',{ascending:true});if(error)setNotice(error.message);else setItems(data??[]);},[]);
+ const loadRequest = useRef(0);
+ const arrivedWhileLoading = useRef<Entry[]>([]);
+ const load = useCallback(async (wid: string) => {
+   if (!supabase) return;
+   const request = ++loadRequest.current;
+   arrivedWhileLoading.current = [];
+   // The API returns at most 1,000 rows per request, so read page by page.
+   const size = 1000, rows: Entry[] = [];
+   for (;;) {
+     const { data, error } = await supabase.from('entries').select('*').eq('workspace_id', wid)
+       .order('created_at', { ascending: true }).order('id').range(rows.length, rows.length + size - 1);
+     if (request !== loadRequest.current) return;
+     if (error) { setNotice(error.message); return; }
+     rows.push(...data);
+     if (data.length < size) break;
+   }
+   setItems(arrivedWhileLoading.current.reduce(upsert, rows));
+ }, []);
+ const addItem = useCallback((entry: Entry) => {
+   arrivedWhileLoading.current.push(entry);
+   setItems(prev => upsert(prev, entry));
+ }, []);
  const loadSpaces=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from('workspaces').select('*');if(error){setNotice('DB 설정을 확인해 주세요: '+error.message);return;}setWorkspaces(data??[]);setWorkspace(prev=>data?.find(w=>w.id===prev?.id)??data?.[0]??null);},[]);
  useEffect(()=>{if(!supabase){try{const raw=localStorage.getItem('moa-demo-v1');setItems(raw?JSON.parse(raw):demoEntries());}catch{setItems(demoEntries());}setReady(true);return;}supabase.auth.getSession().then(({data})=>{setUser(data.session?.user??null);setReady(true);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user??null);if(!session){setItems([]);setWorkspace(null);}});return()=>subscription.unsubscribe();},[]);
  useEffect(()=>{if(demo&&ready)localStorage.setItem('moa-demo-v1',JSON.stringify(items));},[items,demo,ready]);
  useEffect(()=>{if(user)void loadSpaces();},[user,loadSpaces]);
- useEffect(()=>{if(!workspace||!supabase)return;void load(workspace.id);const channel=supabase.channel('entries-'+workspace.id).on('postgres_changes',{event:'*',schema:'public',table:'entries',filter:`workspace_id=eq.${workspace.id}`},()=>void load(workspace.id)).subscribe();return()=>{void supabase?.removeChannel(channel);};},[workspace,load]);
+ const [chatRoom, setChatRoom] = useState(LOUNGE);
+ const [incoming, setIncoming] = useState<Entry | null>(null);
+ const pageVisible = usePageVisible();
+ const messages = useMemo(() => items.filter(entry => isMessage(entry) && entry.workspace_id === (workspace?.id ?? 'demo')), [items, workspace?.id]);
+ const rooms = useMemo(() => [
+   { id: LOUNGE, name: '스터디 라운지' },
+   ...items.filter(entry => isRoom(entry) && entry.workspace_id === (workspace?.id ?? 'demo')).map(entry => ({ id: entry.id, name: entry.title })),
+ ], [items, workspace?.id]);
+ const activeRoom = rooms.find(room => room.id === chatRoom) ?? rooms[0];
+ const openRoom = page === 'chat' && pageVisible ? activeRoom.id : null;
+ const unread = useUnread(messages, user?.id ?? (supabase ? undefined : 'demo'), workspace?.id ?? (supabase ? undefined : 'demo'), openRoom);
+ const unreadTotal = Array.from(unread.values()).reduce((sum, count) => sum + count, 0);
+ const [live, setLive] = useState(false);
+ const drafts = useRef(new Map<string, string>());
+ useEffect(() => {
+   const base = document.title.replace(/^\(\d+\) /, '');
+   document.title = unreadTotal ? `(${unreadTotal}) ${base}` : base;
+ }, [unreadTotal]);
+ const receive = useRef<(entry: Entry) => void>(() => {});
+ useEffect(() => {
+   receive.current = entry => {
+     if (isMessage(entry) && entry.created_by !== user?.id && roomOf(entry) !== openRoom) setIncoming(entry);
+   };
+ });
+ useEffect(() => { setIncoming(current => current && roomOf(current) === openRoom ? null : current); }, [openRoom]);
+ useEffect(() => { setChatRoom(LOUNGE); setIncoming(null); }, [workspace?.id]);
+ const workspaceId = workspace?.id;
+ useEffect(() => {
+   const client = supabase;
+   if (!workspaceId || !client) return;
+   let active = true;
+   void load(workspaceId);
+   const channel = client.channel('entries-' + workspaceId)
+     .on('postgres_changes', { event: '*', schema: 'public', table: 'entries', filter: `workspace_id=eq.${workspaceId}` }, change => {
+       if (change.eventType !== 'INSERT') { void load(workspaceId); return; }
+       const entry = change.new as Entry;
+       addItem(entry);
+       receive.current(entry);
+     })
+     .subscribe(status => {
+       if (!active) return;
+       setLive(status === 'SUBSCRIBED');
+       // Catch up on anything sent while the connection was down.
+       if (status === 'SUBSCRIBED') void load(workspaceId);
+     });
+   return () => { active = false; setLive(false); void client.removeChannel(channel); };
+ }, [workspaceId, load, addItem]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),7000);return()=>clearTimeout(t);},[notice]);
- async function add(kind:Kind,title:string,data:Record<string,string>,id?:string){const entry:Entry={id:id??uid(),workspace_id:workspace?.id??'demo',kind,title,data,created_by:user?.id??'demo',created_at:new Date().toISOString()};if(supabase){if(!workspace)throw Error('먼저 스터디를 만들어 주세요.');const {error}=await supabase.from('entries').insert(entry);if(error)throw error;await load(workspace.id);}else setItems(prev=>[...prev,entry]);return entry;}
+ async function add(kind: Kind, title: string, data: Record<string, string>, id: string = uid()) {
+   const draft = { id, workspace_id: workspace?.id ?? 'demo', kind, title, data, created_by: user?.id ?? 'demo' };
+   if (!supabase) {
+     const entry: Entry = { ...draft, created_at: new Date().toISOString() };
+     setItems(prev => [...prev, entry]);
+     return entry;
+   }
+   if (!workspace) throw Error('먼저 스터디를 만들어 주세요.');
+   // The database sets created_at, so order does not depend on each member's clock.
+   const { data: entry, error } = await supabase.from('entries').insert(draft).select().single<Entry>();
+   if (error) throw error;
+   addItem(entry);
+   return entry;
+ }
  async function update(e:Entry,data:Record<string,string>){try{if(supabase){const {error}=await supabase.from('entries').update({data}).eq('id',e.id).select().single();if(error)throw error;if(workspace)await load(workspace.id);}else setItems(prev=>prev.map(x=>x.id===e.id?{...x,data}:x));}catch{say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');}}
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
  const jobs=of('job'),tasks=of('task'), events=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
@@ -83,13 +165,35 @@ export default function Home(){
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const category=String(f.get('category')??'자료');const parent=selected?.id??'library';await add('attachment',file.name,{path,original:file.name,parent,category,author:currentName,version:String(of('attachment').filter(a=>a.data.parent===parent&&a.data.category===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
  async function download(e:Entry){if(!supabase)return;const {data,error}=await supabase.storage.from('study-files').createSignedUrl(e.data.path,60,{download:e.data.original});if(error){say(error.message);return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
- async function send(e:FormEvent){e.preventDefault();if(!chat.trim()||busy)return;setBusy(true);try{await add('message',chat.trim(),{author:user ? currentName : '나'});setChat('');}catch{say('메시지를 보내지 못했어요.');}finally{setBusy(false);}}
+ async function send(text: string) {
+   try {
+     await add('message', text, { author: user ? currentName : '나', ...(activeRoom.id !== LOUNGE && { room: activeRoom.id }) });
+     return true;
+   } catch {
+     say('메시지를 보내지 못했어요.');
+     return false;
+   }
+ }
+ async function createRoom(name: string) {
+   if (!name) return '채팅방 이름을 입력해 주세요.';
+   if (rooms.some(room => room.name.toLowerCase() === name.toLowerCase())) return '같은 이름의 채팅방이 있어요.';
+   try {
+     const room = await add('message', name, { type: 'room', author: user ? currentName : '나' });
+     setChatRoom(room.id);
+   } catch {
+     return '채팅방을 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
+   }
+ }
  async function saveDoc(){if(!selected||!docTitle.trim()||busy)return;setBusy(true);try{const root=selected.data.parent||selected.id;const versions=of('document').filter(e=>(e.data.parent||e.id)===root);const version=Math.max(...versions.map(v=>Number(v.data.version)||1))+1;const entry=await add('document',docTitle.trim(),{...selected.data,content:docText,parent:root,version:String(version)});setSelected(entry);say(`v${version}으로 저장했어요.`);}catch{say('문서를 저장하지 못했어요.');}finally{setBusy(false);}}
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
  function docOpen(e:Entry){setSelected(e);setDocText(e.data.content);setDocTitle(e.title);setHistory(false);}
  function authorName(entry: Entry) {
    if (user?.id === entry.created_by) return currentName;
    return profiles?.get(entry.created_by)?.display_name || entry.data.author || '스터디 멤버';
+ }
+
+ function chatAuthor(entry: Entry) {
+   return { name: authorName(entry), avatarUrl: profiles?.get(entry.created_by)?.avatar_url };
  }
 
  function matchesResource(entry: Entry) {
@@ -137,7 +241,7 @@ export default function Home(){
   const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
   const visibleLinks = resources.filter(matchesResource);
   const resourceFilters = [...new Set([...linkOptions, ...fileOptions])];
-  const recent = [...items].filter(item => activityKinds.has(item.kind)).reverse().slice(0, 5);
+  const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item)).reverse().slice(0, 5);
   const monthKey = dateKey(month).slice(0, 7);
   const monthEvents = events.filter(event => event.data.date?.startsWith(monthKey))
     .sort((a, b) => (a.data.date + a.data.time).localeCompare(b.data.date + b.data.time));
@@ -170,6 +274,7 @@ export default function Home(){
       if (entry.kind === 'scrum') setPlanView('scrum');
       if (entry.kind === 'task') setPlanView('board');
       if (entry.kind === 'resource') setResourceView('links');
+      if (entry.kind === 'message') setChatRoom(roomOf(entry));
       navigate(activityPages[entry.kind] ?? 'home');
     }
   }
@@ -227,7 +332,7 @@ export default function Home(){
         <div className="nav-label">{name}</div>
         {nav.filter(([id]) => pages.includes(id)).map(([id, label, Icon]) =>
           <button key={id} className="nav-item" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
-            <Icon size={18} /><span>{label}</span>{page === id && <ChevronRight size={14} className="nav-arrow" />}
+            <Icon size={18} /><span>{label}</span>{id === 'chat' && unreadTotal > 0 && <UnreadBadge count={unreadTotal} />}{page === id && <ChevronRight size={14} className="nav-arrow" />}
           </button>
         )}
       </nav>)}
@@ -244,7 +349,7 @@ export default function Home(){
     <div className="main-shell">
       <header className="topbar">
         <div className="breadcrumbs">
-          <button className="icon-button mobile-toggle" aria-label="메뉴 열기" onClick={() => setMobile(true)}><Menu size={21} /></button>
+          <button className="icon-button mobile-toggle" aria-label={unreadTotal ? `메뉴 열기, 읽지 않은 메시지 ${unreadTotal}개` : '메뉴 열기'} onClick={() => setMobile(true)}><Menu size={21} />{unreadTotal > 0 && <span className="unread-dot" />}</button>
           <button className="breadcrumb-home" onClick={() => navigate('home')}>{spaceName}</button>
           <ChevronRight size={14} />
           <span>{currentPage[1]}</span>
@@ -418,26 +523,10 @@ export default function Home(){
           {!visible(docs).length && <Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} />}
         </section>)}
 
-        {page === 'chat' && <div className="messenger">
-          <aside className="chat-rooms" aria-label="채팅방">
-            <h3>채팅방</h3>
-            <div className="chat-room active"><span className="tile-icon violet"><MessagesSquare size={19} /></span><span><strong>스터디 라운지</strong><small>{spaceName}</small></span></div>
-          </aside>
-          <section className="chat-panel">
-            <div className="panel-head"><h3>스터디 라운지</h3><span className="pill">{demo ? '로컬 데모' : '실시간 채팅'}</span></div>
-            <div className="messages" role="log" aria-label="채팅 메시지">
-              {of('message').map(message => <div className={`message ${message.created_by === (user?.id ?? 'demo') ? 'mine' : ''}`} key={message.id}>
-                <ProfileAvatar name={authorName(message)} src={profiles?.get(message.created_by)?.avatar_url} />
-                <div><small>{authorName(message)} <time>{new Date(message.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</time></small><p>{message.title}</p></div>
-              </div>)}
-              {!of('message').length && <Empty text="스터디원에게 첫 인사를 남겨 보세요." />}
-            </div>
-            <form onSubmit={send} className="chat-input">
-              <input aria-label="메시지" value={chat} onChange={event => setChat(event.target.value)} placeholder="메시지를 입력하세요" maxLength={5000} required />
-              <button className="button" disabled={busy || !chat.trim()} aria-label="메시지 보내기"><Send size={18} /></button>
-            </form>
-          </section>
-        </div>}
+        {page === 'chat' && <Chat rooms={rooms} room={activeRoom} messages={messages.filter(message => roomOf(message) === activeRoom.id)}
+          unread={unread} currentUserId={user?.id ?? 'demo'} status={demo ? '로컬 데모' : live ? '실시간 채팅' : '연결 중…'} authorOf={chatAuthor}
+          scope={workspace?.id ?? 'demo'} drafts={drafts.current}
+          onSelect={setChatRoom} onCreateRoom={createRoom} onSend={send} />}
 
         {page === 'agent' && <div className="agent-layout">
           <aside className="panel agent-templates">
@@ -455,6 +544,8 @@ export default function Home(){
         </div>}
       </main>
     </div>
+ {incoming && <ChatNotice message={incoming} author={chatAuthor(incoming)} roomName={rooms.find(room => room.id === roomOf(incoming))?.name ?? '새 채팅방'}
+   onOpen={() => { setModal(null); openEntry(incoming); setIncoming(null); }} paused={!pageVisible} onClose={() => setIncoming(null)} />}
  {notice&&<div role="status" className="toast">{notice}<button aria-label="알림 닫기" onClick={()=>setNotice('')}><X size={16}/></button></div>}
  {modal&&<div className="modal-overlay" onClick={()=>{if(!busy)setModal(null);}}><section role="dialog" aria-modal="true" aria-label={modal === 'profile' ? '프로필 수정' : modal === 'settings' ? '스터디 설정' : labels[modal] ?? '항목'} className="modal" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setModal(null)}><X size={21}/></button></div>{modal === 'profile' && user ? <ProfileForm user={user} avatarUrl={currentAvatar} onSaved={updated => {
    setUser(updated);

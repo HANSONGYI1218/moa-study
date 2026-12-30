@@ -4,6 +4,7 @@ import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, Me
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import SiteIcon from '@/components/site-icon';
+import MemberStack from '@/components/member-stack';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, fileCategories, linkCategories, useWorkspaceCatalog } from '@/lib/workspace-catalog';
 import ThemeToggle from '@/components/theme-toggle';
@@ -137,6 +138,11 @@ export default function Home(){
   const completed = dailyTasks.filter(task => task.data.status === '완료').length;
   const currentPage = nav.find(([id]) => id === page)!;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
+  const members = Array.from(profiles ?? [])
+    .filter(([id]) => id !== user?.id)
+    .map(([id, profile]) => ({ id, name: profile.display_name, avatarUrl: profile.avatar_url }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
   const action = pageActions[page];
   const resources = of('resource');
   const libraryFiles = of('attachment').filter(file => file.data.parent === 'library');
@@ -242,7 +248,10 @@ export default function Home(){
         </div>
         <div className="top-actions">
           <ThemeToggle />
-          <button className="button secondary invite" onClick={() => setModal('settings')}><Users size={16} />멤버 초대</button>
+          <MemberStack members={members} currentUserId={user?.id} onOpen={() => void refreshProfiles()} />
+          <button className="button secondary invite" aria-label="멤버 초대" onClick={() => setModal('settings')}>
+            <Users size={16} aria-hidden="true" /><span>멤버 초대</span>
+          </button>
         </div>
       </header>
       <section className="workspace-header">

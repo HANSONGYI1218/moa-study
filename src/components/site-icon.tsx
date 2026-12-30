@@ -29,7 +29,7 @@ export default function SiteIcon({ url }: { url: string }) {
   const loaded = !!src && src === loadedSrc;
 
   return (
-    <span className="tile-icon blue site-icon" aria-hidden="true">
+    <span className="site-icon" aria-hidden="true">
       {!loaded && <Link2 size={19} />}
       {src && <img key={src} src={src} alt="" width={24} height={24}
         loading="lazy" decoding="async" referrerPolicy="no-referrer"

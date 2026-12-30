@@ -286,7 +286,7 @@ form > small { display: block; margin-top: 10px; }
 .page-heading p { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .date-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; margin-top: 5px; }
 
-.panel, .stat, .messenger { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.panel, .messenger { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .panel { padding: 17px 19px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .panel-head h2, .panel-head h3 { display: flex; align-items: center; gap: 8px; }
@@ -315,19 +315,9 @@ form > small { display: block; margin-top: 10px; }
 .empty { color: var(--muted); text-align: center; padding: 27px 12px; }
 .empty svg { color: var(--accent-ink); margin-bottom: 5px; opacity: .65; }
 .empty p { font-size: 13px; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 17px; }
-.stat { display: flex; gap: 11px; align-items: center; padding: 15px; text-align: left; }
-.stat:hover { border-color: var(--accent-outline); background: var(--surface-subtle); }
-.stat-copy { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
-.stat-copy strong { display: block; color: var(--ink); font-size: 24px; line-height: 1.3; font-weight: 700; }
-.stat-arrow { color: var(--muted); flex-shrink: 0; }
 .dashboard-grid, .calendar-layout, .agent-layout { display: grid; gap: 16px; align-items: start; }
 .dashboard-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
 .dashboard-column, .scrum-feed { display: grid; gap: 16px; min-width: 0; }
-.quick-actions h3 { margin-bottom: 12px; }
-.quick-actions > div { display: flex; flex-wrap: wrap; gap: 7px; }
-.quick-actions .button { padding: 6px 10px; min-height: 35px; }
-.quick-actions svg { color: var(--accent-ink); }
 .task-row, .activity-row, .schedule-row, .document-row, .file-row {
   display: flex;
   gap: 11px;
@@ -477,13 +467,10 @@ form > small { display: block; margin-top: 10px; }
 
 @media (max-width: 1140px) {
   :root { --rail: 200px; }
-  .stat-arrow { display: none; }
-  .stat { padding: 12px; }
   .calendar-layout { grid-template-columns: minmax(0, 1fr); }
   .month-agenda { max-height: 320px; }
 }
 @media (max-width: 890px) {
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
   .messenger { grid-template-columns: 155px minmax(0, 1fr); }
   .workspace-heading, .topbar { padding-left: 17px; padding-right: 17px; }
@@ -517,10 +504,6 @@ form > small { display: block; margin-top: 10px; }
   .date-label { display: none; }
   .panel { padding: 14px; }
   .list-panel, .calendar-panel { padding: 0; }
-  .stat { padding: 10px; gap: 8px; }
-  .stat .tile-icon { width: 31px; height: 31px; }
-  .stat-copy { font-size: 11px; }
-  .stat-copy strong { font-size: 20px; }
   .kanban, .scrum-body { grid-template-columns: minmax(0, 1fr); }
   .kanban-col { min-height: 0; }
   .calendar-day { min-height: 69px; padding: 2px; }

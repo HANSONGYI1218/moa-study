@@ -7,6 +7,7 @@ import SiteIcon from '@/components/site-icon';
 import MemberStack from '@/components/member-stack';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, fileCategories, linkCategories, useWorkspaceCatalog } from '@/lib/workspace-catalog';
+import HomeDashboard from '@/components/home-dashboard';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
@@ -133,9 +134,6 @@ export default function Home(){
    <button className="button" disabled={busy || demo}>새 버전 업로드</button>
    {demo && <small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}
  </form>;
-  const activeJobs = jobs.filter(job => job.data.status !== '완료');
-  const dailyTasks = tasks.filter(task => task.data.date === today);
-  const completed = dailyTasks.filter(task => task.data.status === '완료').length;
   const currentPage = nav.find(([id]) => id === page)!;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
   const members = Array.from(profiles ?? [])
@@ -171,6 +169,17 @@ export default function Home(){
     } else {
       setSelected(event);
       setModal('event');
+    }
+  }
+
+  function openEntry(entry: Entry) {
+    if (entry.kind === 'job' || entry.kind === 'event') showEvent(entry);
+    else if (entry.kind === 'document') { navigate('documents'); docOpen(entry); }
+    else {
+      if (entry.kind === 'scrum') setPlanView('scrum');
+      if (entry.kind === 'task') setPlanView('board');
+      if (entry.kind === 'resource') setResourceView('links');
+      navigate(activityPages[entry.kind] ?? 'home');
     }
   }
 
@@ -265,90 +274,17 @@ export default function Home(){
       </section>
       <main className="content">
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('settings')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
-        <div className="page-heading">
+        {page !== 'home' && <div className="page-heading">
           <div><h2>{currentPage[1]}</h2><p>{pageDescriptions[page]}</p></div>
-          {page === 'home' && <span className="date-label"><CalendarDays size={16} />{new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}</span>}
-        </div>
+        </div>}
 
-        {page === 'home' && <>
-          <section className="stats" aria-label="스터디 현황">
-            {([
-              { Icon: BriefcaseBusiness, label: '진행 중인 공고', count: activeJobs.length, page: 'jobs', color: 'violet' },
-              { Icon: CircleCheck, label: '오늘 완료한 할 일', count: `${completed} / ${dailyTasks.length}`, page: 'plan', color: 'blue' },
-              { Icon: CalendarDays, label: '다가오는 일정', count: upcoming.length, page: 'calendar', color: 'amber' },
-              { Icon: Library, label: '공유 자료', count: resources.length + libraryFiles.length, page: 'resources', color: 'pink' },
-            ] as const).map(({ Icon, label, count, page, color }) => <button className="stat" key={label} onClick={() => navigate(page)}>
-              <span className={`tile-icon ${color}`}><Icon size={20} /></span>
-              <span className="stat-copy"><span>{label}</span><strong>{count}</strong></span>
-              <ChevronRight className="stat-arrow" size={17} />
-            </button>)}
-          </section>
-          <div className="dashboard-grid">
-            <div className="dashboard-column">
-              <section className="panel quick-actions">
-                <h3>빠른 등록</h3>
-                <div>
-                  {([
-                    ['job', '공고', BriefcaseBusiness],
-                    ['task', '할 일', CircleCheck],
-                    ['scrum', '스크럼', CheckSquare],
-                    ['event', '일정', CalendarDays],
-                    ['resource', '자료', Library],
-                    ['document', '문서', FileText],
-                  ] as const).map(([kind, label, Icon]) => <button className="button secondary" key={kind} onClick={() => open(kind)}><Icon size={16} />{label}</button>)}
-                </div>
-              </section>
-              <section className="panel">
-                <div className="panel-head"><h3><CircleCheck size={18} />오늘 할 일</h3><button className="text-button" onClick={() => navigate('plan')}>플랜 보기 <ChevronRight size={15} /></button></div>
-                {dailyTasks.map(task => <div className="task-row" key={task.id}>
-                  <button className="checkbox" aria-label={task.title + ' 완료 상태 변경'} aria-pressed={task.data.status === '완료'} onClick={() => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}>
-                    {task.data.status === '완료' && <Check size={13} />}
-                  </button>
-                  <strong className={task.data.status === '완료' ? 'strike' : ''}>{task.title}</strong><span className="pill">{task.data.subject}</span>
-                </div>)}
-                {!dailyTasks.length && <Empty text="오늘 등록된 할 일이 없어요." />}
-                <button className="text-button add-line" onClick={() => open('task')}><Plus size={16} />할 일 추가</button>
-              </section>
-              <section className="panel">
-                <div className="panel-head"><h3><History size={18} />최근 활동</h3></div>
-                {recent.length ? recent.map(entry => <button className="activity-row" key={entry.id} onClick={() => {
-                  if (entry.kind === 'job') showEvent(entry);
-                  else if (entry.kind === 'document') { navigate('documents'); docOpen(entry); }
-                  else {
-                    if (entry.kind === 'scrum') setPlanView('scrum');
-                    if (entry.kind === 'task') setPlanView('board');
-                    if (entry.kind === 'resource') setResourceView('links');
-                    navigate(activityPages[entry.kind] ?? 'home');
-                  }
-                }}>
-                  <span className="tile-icon violet"><FileText size={17} /></span>
-                  <span><strong>{entry.title}</strong><small>{labels[entry.kind] ?? '메시지'} · {new Date(entry.created_at).toLocaleDateString('ko-KR')}</small></span>
-                  <ChevronRight size={17} />
-                </button>) : <Empty text="공고나 문서를 등록하면 최근 활동에 표시돼요." />}
-              </section>
-            </div>
-            <div className="dashboard-column">
-              <section className="panel">
-                <div className="panel-head"><h3><CalendarDays size={18} />다가오는 일정</h3><button className="text-button" onClick={() => navigate('calendar')}>캘린더 <ChevronRight size={15} /></button></div>
-                {upcoming.slice(0, 5).map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
-                  <span className="date-box"><small>{Number(event.data.date.split('-')[1])}월</small><strong>{Number(event.data.date.split('-')[2])}</strong></span>
-                  <span><strong>{event.title}</strong><small>{event.data.category}{event.data.time && ' · ' + event.data.time}</small></span>
-                  <ChevronRight size={16} />
-                </button>)}
-                {!upcoming.length && <Empty text="예정된 일정이 없어요." />}
-              </section>
-              <section className="panel">
-                <div className="panel-head"><h3><BriefcaseBusiness size={18} />최근 공고</h3><button className="text-button" onClick={() => navigate('jobs')}>공고 보드 <ChevronRight size={15} /></button></div>
-                {jobs.slice(-4).reverse().map(job => <button type="button" className="activity-row" key={job.id} onClick={() => showEvent(job)}>
-                  <span className="tile-icon violet">{job.data.company?.slice(0, 1) || 'J'}</span>
-                  <span><strong>{job.title}</strong><small>{job.data.company} · {job.data.deadline || '상시 채용'}</small></span>
-                  <Status value={job.data.status} />
-                </button>)}
-                {!jobs.length && <Empty text="아직 공유한 공고가 없어요." />}
-              </section>
-            </div>
-          </div>
-        </>}
+        {page === 'home' && <HomeDashboard
+          today={today} me={{ id: user?.id ?? 'demo', name: currentName }} profiles={profiles}
+          tasks={tasks} scrums={of('scrum')} upcoming={upcoming} recent={recent} kindLabels={labels}
+          onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')}
+          onOpenPlan={view => { setPlanView(view); navigate('plan'); }}
+          onToggleTask={task => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}
+        />}
 
         {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) &&
           <div className="toolbar">

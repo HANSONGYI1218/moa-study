@@ -9,9 +9,9 @@
 - Schema, RLS, private storage bucket, realtime publication applied successfully through Vercel SQL editor
 - Supabase Auth Site URL saved as https://moa-study.vercel.app
 
-## Remaining
+## Production status
 
-Vercel requested account email verification at the Deploy action. A code was requested from the account owner. There is no production deployment yet; the assigned domain will not serve the application until that verification and deployment finish.
+Vercel showed Deployed to Production. The production domain serves the Supabase-connected login screen. An email magic-link request to the account owner returned the successful sent state. Actual mailbox delivery and completing the login are still user verification steps.
 
 After deployment, verify an actual email login, two-member realtime messages, member isolation, and file uploads/downloads. Default Supabase SMTP is for testing with limited recipients/rate limits; configure custom SMTP for other study members before broader use. AI credentials are intentionally unset. External autonomous agents/MCP connections are not included in this initial implementation.
 

@@ -11,6 +11,8 @@ import { resourceCategories, resourceCategory } from '@/lib/resource-categories'
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
+import ScheduleFields from '@/components/schedule-fields';
+import { eventColor, scheduleDates, scheduleEndDate } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
@@ -154,12 +156,57 @@ export default function Home(){
  }
  async function update(e:Entry,data:Record<string,string>){try{if(supabase){const {error}=await supabase.from('entries').update({data}).eq('id',e.id).select().single();if(error)throw error;if(workspace)await load(workspace.id);}else setItems(prev=>prev.map(x=>x.id===e.id?{...x,data}:x));}catch{say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');}}
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
- const jobs=of('job'),tasks=of('task'), events=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
- const upcoming=events.filter(e=>e.data.date>=today).sort((a,b)=>a.data.date.localeCompare(b.data.date));
+ const jobs=of('job'),tasks=of('task'), events: Entry[]=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
+ const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
+   .sort((a, b) => a.data.date.localeCompare(b.data.date));
  const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
- async function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;const f=new FormData(e.currentTarget),data:Record<string,string>={};f.forEach((v,k)=>{if(typeof v==='string')data[k]=v.trim();});const title=data.title;delete data.title;if(!title)return;setBusy(true);try{if(data.url&&!safeUrl(data.url))throw Error('http 또는 https 주소를 입력해 주세요.');if(modal==='scrum')setPlanView('scrum');if(modal==='resource'){data.subject=resourceCategory(data.subject);setResourceView('links');}if(modal==='document'){const id=uid();await add('document',title,{...data,subject:resourceCategory(data.subject),parent:id,version:'1'},id);}else if(modal&&modal!=='settings'&&modal!=='profile')await add(modal,title,{...data,author:user ? currentName : '나'});setModal(null);say('저장했어요.');}catch(err){say(err instanceof Error?err.message:'저장하지 못했어요.');}finally{setBusy(false);}}
+ async function submit(event: FormEvent<HTMLFormElement>) {
+   event.preventDefault();
+   if (busy || !modal || modal === 'settings' || modal === 'profile') return;
+
+   const form = new FormData(event.currentTarget);
+   const data: Record<string, string> = {};
+   form.forEach((value, key) => {
+     if (typeof value === 'string') data[key] = value.trim();
+   });
+   const { title } = data;
+   delete data.title;
+   if (!title) return;
+
+   setBusy(true);
+   try {
+     if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
+     if (modal === 'event') {
+       if (!data.date || !data.endDate || data.endDate < data.date) {
+         throw Error('시작일과 종료일을 확인해 주세요.');
+       }
+       data.color = eventColor(data.color).value;
+     }
+     if (modal === 'scrum') setPlanView('scrum');
+     if (modal === 'resource') {
+       data.subject = resourceCategory(data.subject);
+       setResourceView('links');
+     }
+     if (modal === 'document') {
+       const id = uid();
+       await add('document', title, { ...data, subject: resourceCategory(data.subject), parent: id, version: '1' }, id);
+     } else {
+       await add(modal, title, { ...data, author: user ? currentName : '나' });
+     }
+     if (modal === 'event' && page === 'calendar') {
+       const [year, monthNumber, day] = data.date.split('-').map(Number);
+       setMonth(new Date(year, monthNumber - 1, day));
+     }
+     setModal(null);
+     say('저장했어요.');
+   } catch (error) {
+     say(error instanceof Error ? error.message : '저장하지 못했어요.');
+   } finally {
+     setBusy(false);
+   }
+ }
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
  async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const rawCategory=String(f.get('category')??'');const parent=selected?.id??'library';const category=parent==='library'?resourceCategory(rawCategory):rawCategory||'이력서';await add('attachment',file.name,{path,original:file.name,parent,category,author:currentName,version:String(of('attachment').filter(a=>a.data.parent===parent&&(parent==='library'?resourceCategory(a.data.category):a.data.category)===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
@@ -266,9 +313,12 @@ export default function Home(){
   const visibleLinks = resources.filter(matchesCategoryFilter);
   const visibleDocs = docs.filter(matchesCategoryFilter);
   const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item)).reverse().slice(0, 5);
-  const monthKey = dateKey(month).slice(0, 7);
-  const monthEvents = events.filter(event => event.data.date?.startsWith(monthKey))
-    .sort((a, b) => (a.data.date + a.data.time).localeCompare(b.data.date + b.data.time));
+  const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
+  const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+  const firstDay = dateKey(monthFirst);
+  const lastDay = dateKey(monthLast);
+  const monthEvents = events.filter(event => event.data.date && event.data.date <= lastDay && scheduleEndDate(event) >= firstDay)
+    .sort((a, b) => (a.data.date + (a.data.time ?? '')).localeCompare(b.data.date + (b.data.time ?? '')));
 
   function navigate(next: Page) {
     if (next !== page) {
@@ -476,11 +526,17 @@ export default function Home(){
             </div>
             <div className="calendar-grid">
               {['일', '월', '화', '수', '목', '금', '토'].map(day => <div className="weekday" key={day}>{day}</div>)}
-              {Array.from({ length: new Date(month.getFullYear(), month.getMonth(), 1).getDay() }, (_, index) => <div key={'blank' + index} className="calendar-day muted" />)}
-              {Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, index) => {
+              {Array.from({ length: monthFirst.getDay() }, (_, index) => <div key={'blank' + index} className="calendar-day muted" />)}
+              {Array.from({ length: monthLast.getDate() }, (_, index) => {
                 const date = dateKey(new Date(month.getFullYear(), month.getMonth(), index + 1));
                 return <div className={`calendar-day ${date === today ? 'is-today' : ''}`} key={date}><span>{index + 1}</span>
-                  {monthEvents.filter(event => event.data.date === date).map(event => <button key={event.id} className={`calendar-event ${event.kind === 'job' ? 'amber' : 'violet'}`} onClick={() => showEvent(event)}>{event.data.time} {event.title}</button>)}
+                  {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
+                    <button type="button" key={event.id}
+                      className={`calendar-event schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}
+                      title={`${event.title} · ${scheduleDates(event)}`} onClick={() => showEvent(event)}>
+                      {date === event.data.date && event.data.time ? event.data.time + ' ' : ''}{event.title}
+                    </button>
+                  )}
                 </div>;
               })}
             </div>
@@ -488,8 +544,10 @@ export default function Home(){
           <section className="panel month-agenda">
             <div className="panel-head"><h3>이달의 일정</h3><span className="count">{monthEvents.length}</span></div>
             {monthEvents.map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
-              <span className="date-box"><small>{month.getMonth() + 1}월</small><strong>{Number(event.data.date.slice(8))}</strong></span>
-              <span><strong>{event.title}</strong><small>{event.data.category}{event.data.time && ' · ' + event.data.time}</small></span>
+              <span className={`date-box schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}>
+                <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
+              </span>
+              <span><strong>{event.title}</strong><small>{event.data.category} · {scheduleDates(event)}</small></span>
             </button>)}
             {!monthEvents.length && <Empty text="이달에 등록된 일정이 없어요." />}
           </section>
@@ -582,7 +640,7 @@ export default function Home(){
    void refreshProfiles();
    setModal(null);
    say('프로필을 저장했어요.');
- }} /> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{selected.data.date} {selected.data.time}</p><span className="pill">{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['event','task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal==='event'&&<div className="form-row"><label>시간<input name="time" type="time"/></label><label>분류<select name="category"><option>스터디</option><option>시험</option><option>면접</option><option>기타</option></select></label></div>}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
+ }} /> : modal==='settings'?<><p>{demo?'현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.':workspace?.name}</p>{workspace&&<><label>멤버 초대 코드<input readOnly value={workspace.invite_code}/></label><small>이 코드로 가입한 멤버는 스터디의 공고·지원서·파일을 볼 수 있어요. 신뢰하는 사람에게만 공유해 주세요.</small><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(workspace.invite_code);say('초대 코드를 복사했어요.');}catch{say('초대 코드 입력란에서 직접 복사해 주세요.');}}}>초대 코드 복사</button>{workspace.owner_id===user?.id&&<button className="text-button" onClick={async()=>{const {error}=await supabase!.rpc('rotate_invite',{wid:workspace.id});if(error)say(error.message);else{await loadSpaces();say('새 코드로 변경했어요. 이전 코드는 사용할 수 없어요.');}}}>초대 코드 재발급</button>}</>}{workspaces.length>1&&<label>스터디 전환<select value={workspace?.id} onChange={e=>setWorkspace(workspaces.find(w=>w.id===e.target.value)??null)}>{workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}{user && <button className="text-button" onClick={() => setModal('profile')}><Settings size={16} />프로필 수정</button>}{user&&<button className="text-button" onClick={()=>{void supabase?.auth.signOut();setModal(null);}}><LogOut size={16}/>로그아웃</button>}</>:selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{scheduleDates(selected, 'full')}</p><span className={`pill schedule-tone-${eventColor(selected.data.color).value}`}><span className="schedule-swatch" aria-hidden="true" />{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal === 'event' && <ScheduleFields initialDate={today} />}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}</section></div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
  </div>;
 }

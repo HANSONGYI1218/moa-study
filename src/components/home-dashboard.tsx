@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
+import { eventColor, scheduleDates } from '@/lib/schedule';
 import styles from './home-dashboard.module.css';
 
 type Profile = { display_name: string; avatar_url?: string };
@@ -26,7 +27,6 @@ type Props = {
 const quickAdd: [Kind, string][] = [['task', '할 일'], ['scrum', '스크럼'], ['job', '공고'], ['event', '일정'], ['resource', '자료'], ['document', '문서']];
 const deadlineLimit = 4;
 const isDone = (task: Entry) => task.data.status === '완료';
-const shortDate = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일`;
 
 export default function HomeDashboard(props: Props) {
   const { today, me, profiles, tasks, scrums, recent, onAdd, onOpen, onOpenPlan } = props;
@@ -73,9 +73,12 @@ export default function HomeDashboard(props: Props) {
           const days = daysUntil(e.data.date, today);
           return <button type="button" key={e.id} onClick={() => onOpen(e)}
             className={`${styles.deadline} ${i === 0 ? styles.nearest : ''} ${days <= 3 ? styles.soon : ''}`}>
-            <span className={styles.dday}>{days ? `D-${days}` : '오늘'}</span>
+            <span className={styles.dday}>{days < 0 ? '진행 중' : days > 0 ? `D-${days}` : '오늘'}</span>
             <strong>{e.title}</strong>
-            <span className={styles.meta}>{e.kind === 'job' ? `${e.data.company} 지원 마감` : e.data.category}, {shortDate(e.data.date)}{e.data.time && ` ${e.data.time}`}</span>
+            <span className={styles.meta}>
+              {e.kind === 'event' && <span className={`schedule-swatch schedule-tone-${eventColor(e.data.color).value} ${styles.scheduleDot}`} aria-hidden="true" />}
+              {e.kind === 'job' ? `${e.data.company} 지원 마감` : e.data.category}, {scheduleDates(e)}
+            </span>
           </button>;
         })}
         {deadlines.length < deadlineLimit && <div className={styles.emptyDeadline}>

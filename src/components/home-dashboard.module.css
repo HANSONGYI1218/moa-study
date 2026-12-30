@@ -107,3 +107,6 @@
   .members { padding: 2px 16px; }
   .emptyDeadline .emptyPanel { min-height: 0; flex-direction: row; justify-content: flex-start; }
 }
+
+.scheduleDot { margin-right: 5px; }
+.nearest .scheduleDot { outline: 1px solid #ffffffa8; }

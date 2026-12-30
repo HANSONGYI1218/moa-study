@@ -2,6 +2,7 @@ export type Kind = 'job' | 'event' | 'resource' | 'document' | 'message' | 'scru
 export type Entry = {id:string; workspace_id:string; kind:Kind; title:string; data:Record<string,string>; created_by:string; created_at:string};
 export const uid = () => crypto.randomUUID();
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+export const daysUntil = (date:string, today:string) => Math.round((Date.parse(date)-Date.parse(today))/86400000);
 export function safeUrl(s:string) { try {const u = new URL(s); return ['http:','https:'].includes(u.protocol) ? u.href : undefined;} catch {return undefined;} }
 export function demoEntries():Entry[] {
  const today = new Date(); const day = (n:number) => {const d=new Date(today); d.setDate(d.getDate()+n); return dateKey(d);};

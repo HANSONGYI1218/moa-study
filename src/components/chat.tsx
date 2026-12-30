@@ -243,7 +243,7 @@ export function UnreadBadge({ count }: { count: number }) {
   return <span className="unread" aria-label={`읽지 않은 메시지 ${count}개`}>{count > 99 ? '99+' : count}</span>;
 }
 
-/** Notice at the bottom left of the page for a message someone else just sent. */
+/** Notice at the bottom right of the page for a message someone else just sent. */
 export function ChatNotice({ message, author, roomName, paused, onOpen, onClose }: {
   message: Entry; author: Author; roomName: string;
   /** Stops the countdown, so a notice that arrives in a hidden tab is still there on return. */

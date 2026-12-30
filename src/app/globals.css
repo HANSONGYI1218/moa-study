@@ -429,7 +429,7 @@ form > small { display: block; margin-top: 10px; }
 .mobile-toggle { position: relative; }
 .unread-dot { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 99px; background: #d3344a; }
 .unread + .nav-arrow { margin-left: 0; }
-.chat-notice { position: fixed; z-index: 80; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; width: min(440px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--accent-outline); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.chat-notice { position: fixed; z-index: 80; bottom: 20px; left: calc(var(--rail) + 20px); display: flex; align-items: center; gap: 4px; width: min(380px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--accent-outline); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
 .chat-notice-open { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; padding: 6px 8px; border-radius: 8px; text-align: left; }
 .chat-notice-open:hover { background: var(--surface-subtle); }
 .chat-notice-open > span:last-child { min-width: 0; }
@@ -480,6 +480,7 @@ form > small { display: block; margin-top: 10px; }
 .form-row > label { flex: 1; min-width: 0; }
 .event-detail .pill { margin: 8px 0; }
 .toast { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: 20px; max-width: 92vw; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #372663; color: #fff; box-shadow: var(--shadow); border-radius: 8px; font-size: 13px; }
+.chat-notice + .toast { bottom: 104px; }
 .toast button { display: inline-flex; color: #fff; }
 .loading { min-height: 100dvh; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--accent-ink); }
 .onboarding { min-height: 100dvh; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); }
@@ -510,6 +511,7 @@ form > small { display: block; margin-top: 10px; }
 }
 @media (max-width: 680px) {
   .main-shell { margin-left: 0; }
+  .chat-notice { left: 12px; bottom: 12px; }
   .sidebar { display: none; width: min(255px, 85vw); }
   .sidebar.expanded { display: flex; }
   .sidebar-close, .mobile-toggle { display: inline-flex; }

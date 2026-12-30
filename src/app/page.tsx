@@ -189,6 +189,9 @@ export default function Home(){
        if (!data.date || !data.endDate || data.endDate < data.date) {
          throw Error('시작일과 종료일을 확인해 주세요.');
        }
+       if (data.date === data.endDate && data.time && data.endTime && data.endTime < data.time) {
+         throw Error('종료 시간을 시작 시간과 같거나 이후로 설정해 주세요.');
+       }
        data.color = eventColor(data.color).value;
      }
      if (modal === 'scrum') setPlanView('scrum');
@@ -353,6 +356,8 @@ export default function Home(){
   const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const firstDay = dateKey(monthFirst);
   const lastDay = dateKey(monthLast);
+  const leadingDays = monthFirst.getDay();
+  const daysInGrid = leadingDays + monthLast.getDate() + 6 - monthLast.getDay();
   const monthEvents = events.filter(event => event.data.date && event.data.date <= lastDay && scheduleEndDate(event) >= firstDay)
     .sort((a, b) => (a.data.date + (a.data.time ?? '')).localeCompare(b.data.date + (b.data.time ?? '')));
 
@@ -562,10 +567,14 @@ export default function Home(){
             </div>
             <div className="calendar-grid">
               {['일', '월', '화', '수', '목', '금', '토'].map(day => <div className="weekday" key={day}>{day}</div>)}
-              {Array.from({ length: monthFirst.getDay() }, (_, index) => <div key={'blank' + index} className="calendar-day muted" />)}
-              {Array.from({ length: monthLast.getDate() }, (_, index) => {
-                const date = dateKey(new Date(month.getFullYear(), month.getMonth(), index + 1));
-                return <div className={`calendar-day ${date === today ? 'is-today' : ''}`} key={date}><span>{index + 1}</span>
+              {Array.from({ length: daysInGrid }, (_, index) => {
+                const day = new Date(month.getFullYear(), month.getMonth(), index + 1 - leadingDays);
+                const date = dateKey(day);
+                if (date < firstDay || date > lastDay) {
+                  return <div className="calendar-day outside-month" key={date}><span>{day.getDate()}</span></div>;
+                }
+                return <div className={`calendar-day ${date === today ? 'is-today' : date < today ? 'is-past' : ''}`} key={date}>
+                  <span aria-current={date === today ? 'date' : undefined}>{day.getDate()}</span>
                   {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
                     <button type="button" key={event.id}
                       className={`calendar-event schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}

@@ -20,7 +20,10 @@ export function scheduleEndDate(entry: Entry) {
 export function scheduleDates(entry: Entry, format: 'short' | 'full' = 'short') {
   const { date, time } = entry.data;
   const end = scheduleEndDate(entry);
+  const endTime = entry.kind === 'event' ? entry.data.endTime : undefined;
   const label = (day: string) => format === 'full' ? day : `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일`;
   const first = label(date) + (time ? ' ' + time : '');
-  return end > date ? `${first} ~ ${label(end)}` : first;
+  if (end > date) return `${first} ~ ${label(end)}${endTime ? ` ${endTime}` : ''}`;
+  if (!endTime) return first;
+  return time ? `${first}–${endTime}` : `${first} ${endTime} 종료`;
 }

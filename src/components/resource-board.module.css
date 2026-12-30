@@ -8,7 +8,7 @@
 .blue { background: var(--blue-bg); color: var(--blue-ink); }
 .amber { background: var(--amber-bg); color: var(--amber-ink); }
 .pink { background: var(--pink-bg); color: var(--pink-ink); }
-.card { position: relative; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 7px 6px; border-radius: 8px; }
+.card { position: relative; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 7px 6px; }
 .card + .card { border-top: 1px solid var(--border); }
 .card:hover { background: var(--surface-subtle); }
 .card > svg { flex-shrink: 0; color: var(--muted); }
@@ -16,9 +16,9 @@
 .dragging { opacity: .45; }
 .text { flex: 1; min-width: 0; }
 .text > * { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.text > :first-child { color: var(--ink); font-size: 15px; font-weight: 700; text-align: left; }
+.text > :first-child { min-height: 0; padding: 0; color: var(--ink); font-size: 15px; font-weight: 700; text-align: left; }
 /* The title's hit area covers the whole card. */
-.text a::after, .text button::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.text a::after, .text button::after { content: ''; position: absolute; inset: 0; }
 .text a:focus-visible, .text button:focus-visible { outline: none; }
 .text a:focus-visible::after, .text button:focus-visible::after { outline: 2px solid var(--accent-outline); }
 .text p { color: var(--muted); font-size: 13px; }
@@ -28,3 +28,10 @@
 .move select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
 .author { position: relative; z-index: 1; flex-shrink: 0; }
 .author > * { width: 24px; height: 24px; font-size: 11px; }
+
+/* With a mouse, the move button takes the author's place while the card is pointed at. */
+@media (hover: hover) {
+  .move { position: absolute; right: 2px; opacity: 0; }
+  .card:hover .move, .move:focus-within { opacity: 1; }
+  .card:hover .move + .author, .move:focus-within + .author { opacity: 0; }
+}

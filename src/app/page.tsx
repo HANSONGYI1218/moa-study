@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, Users, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
-import { Tabs } from '@base-ui/react/tabs';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Link2, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
+import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import SiteIcon from '@/components/site-icon';
@@ -19,11 +19,11 @@ import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'settings' | 'invite' | 'connection';
+type Modal = Kind | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjects = ['공통', 'AWS SAA', 'CKA', '영어', '취업'];
-const modalLabels: Partial<Record<Modal, string>> = { settings: '환경설정', invite: '멤버 초대', connection: '연결 안내' };
+const modalLabels: Partial<Record<Modal, string>> = { profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
 const taskStatuses = ['할 일', '진행 중', '완료'];
 const navGroups: { name: string; pages: Page[] }[] = [
@@ -174,7 +174,7 @@ export default function Home(){
  function open(kind:Kind){setSelected(null);setModal(kind);}
  async function submit(event: FormEvent<HTMLFormElement>) {
    event.preventDefault();
-   if (busy || !modal || modal === 'settings' || modal === 'invite' || modal === 'connection') return;
+   if (busy || !modal || modal === 'profile' || modal === 'workspace' || modal === 'invite' || modal === 'connection') return;
 
    const form = new FormData(event.currentTarget);
    const data: Record<string, string> = {};
@@ -483,8 +483,29 @@ export default function Home(){
       </div>
       <div className="space-switch">
         <span className="space-avatar"><Clover size={21} /></span>
-        <div><strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small></div>
-        <button className="icon-button" aria-label="환경설정" title="환경설정" onClick={() => setModal('settings')}><Settings size={16} /></button>
+        {workspaces.length > 1 ? <button className="workspace-label" onClick={() => setModal('workspace')}>
+          <strong>{spaceName}</strong><small>스터디 전환 <ChevronDown size={11} aria-hidden="true" /></small>
+        </button> : <div className="workspace-label">
+          <strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small>
+        </div>}
+        <AccountMenu.Root modal={false}>
+          <AccountMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
+            <Settings size={16} aria-hidden="true" />
+          </AccountMenu.Trigger>
+          <AccountMenu.Portal>
+            <AccountMenu.Positioner className="account-menu-positioner" align="end" sideOffset={6}>
+              <AccountMenu.Popup className="account-menu" aria-label="환경설정">
+                <AccountMenu.Item className="account-menu-item" onClick={() => setModal('profile')}>
+                  <UserRound size={16} aria-hidden="true" />프로필 수정
+                </AccountMenu.Item>
+                <AccountMenu.Separator className="account-menu-separator" />
+                <AccountMenu.Item className="account-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
+                  <LogOut size={16} aria-hidden="true" />로그아웃
+                </AccountMenu.Item>
+              </AccountMenu.Popup>
+            </AccountMenu.Positioner>
+          </AccountMenu.Portal>
+        </AccountMenu.Root>
       </div>
       {navGroups.map(({ name, pages }) => <nav className="nav-group" key={name} aria-label={name}>
         <div className="nav-label">{name}</div>
@@ -496,10 +517,10 @@ export default function Home(){
       </nav>)}
       <div className="sidebar-account">
         <ThemeToggle />
-        <button className="profile" onClick={() => setModal('settings')}>
+        <button className="profile" onClick={() => setModal('profile')} disabled={modalBusy}>
           <ProfileAvatar name={currentName} src={currentAvatar} />
           <span><strong>{currentName}</strong><small>{demo ? '로컬 데모' : '프로필 수정'}</small></span>
-          <Settings size={16} />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
     </aside>
@@ -730,34 +751,24 @@ export default function Home(){
        <h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2>
        <button className="icon-button" aria-label="닫기" onClick={() => setModal(null)} disabled={modalBusy}><X size={21} /></button>
      </div>
-     {modal === 'settings' ? <>
-       <Tabs.Root defaultValue="profile">
-         <Tabs.List className="segmented settings-tabs" aria-label="환경설정 메뉴">
-           <Tabs.Tab value="profile" disabled={modalBusy}>프로필 수정</Tabs.Tab>
-           {workspaces.length > 1 && <Tabs.Tab value="workspace" disabled={modalBusy}>스터디 전환</Tabs.Tab>}
-         </Tabs.List>
-         <Tabs.Panel value="profile" className="settings-panel" keepMounted>
-           {user ? <ProfileForm user={user} avatarUrl={currentAvatar} saving={busy} disabled={modalBusy} onSavingChange={setBusy} onSaved={updated => {
-             setUser(updated);
-             void refreshProfiles();
-             setModal(null);
-             say('프로필을 저장했어요.');
-           }} /> : <p>공유 모드에서 로그인하면 프로필을 수정할 수 있어요.</p>}
-         </Tabs.Panel>
-         {workspaces.length > 1 && <Tabs.Panel value="workspace" className="settings-panel">
-           <label>현재 스터디<select value={workspace?.id} onChange={event => {
-             setWorkspace(workspaces.find(space => space.id === event.target.value) ?? null);
-           }} disabled={modalBusy}>
-             {workspaces.map(space => <option key={space.id} value={space.id}>{space.name}</option>)}
-           </select></label>
-         </Tabs.Panel>}
-       </Tabs.Root>
-       {user && <footer className="settings-footer">
-         <button className="button secondary full settings-signout" onClick={signOut} disabled={modalBusy}>
-           <LogOut size={16} aria-hidden="true" />{signingOut ? '로그아웃 중…' : '로그아웃'}
-         </button>
-       </footer>}
-     </> : modal === 'invite' ? (workspace ? <>
+     {modal === 'profile' ? (user ?
+       <ProfileForm user={user} avatarUrl={currentAvatar} saving={busy} disabled={modalBusy} onSavingChange={setBusy} onSaved={updated => {
+         setUser(updated);
+         void refreshProfiles();
+         setModal(null);
+         say('프로필을 저장했어요.');
+       }} /> : <p>공유 모드에서 로그인하면 프로필을 수정할 수 있어요.</p>
+     ) : modal === 'workspace' ?
+       <label>현재 스터디<select value={workspace?.id} onChange={event => {
+         const next = workspaces.find(space => space.id === event.target.value);
+         if (next) {
+           setWorkspace(next);
+           setModal(null);
+         }
+       }} disabled={modalBusy}>
+         {workspaces.map(space => <option key={space.id} value={space.id}>{space.name}</option>)}
+       </select></label>
+     : modal === 'invite' ? (workspace ? <>
        <p>{workspace.name}</p>
        <label>멤버 초대 코드<input className="invite-code" value={workspace.invite_code} readOnly /></label>
        <small>초대 코드로 참여한 멤버는 스터디의 공고, 지원서, 파일을 볼 수 있어요. 신뢰하는 사람에게 공유해 주세요.</small>

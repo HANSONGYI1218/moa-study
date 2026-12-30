@@ -22,10 +22,14 @@ type Page=typeof nav[number][0];
 type Modal = Kind | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
-const subjects = ['공통', 'AWS SAA', 'CKA', '영어', '취업'];
+const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류', scrum: '분류' };
 const modalLabels: Partial<Record<Modal, string>> = { profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
-const taskStatuses = ['할 일', '진행 중', '완료'];
+const taskStatuses = [
+  { label: '할 일', tone: 'todo' },
+  { label: '진행 중', tone: 'doing' },
+  { label: '완료', tone: 'done' },
+] as const;
 const navGroups: { name: string; pages: Page[] }[] = [
   { name: '프로젝트', pages: ['home', 'jobs', 'plan', 'calendar'] },
   { name: '자료와 대화', pages: ['resources', 'documents', 'chat', 'agent'] },
@@ -205,14 +209,12 @@ export default function Home(){
        data.authorIds = JSON.stringify(authors.map(member => member.id));
        author = authors.map(member => member.name).join(', ');
      }
+     if (subjectLabels[modal]) data.subject = resourceCategory(data.subject);
      if (modal === 'scrum') setPlanView('scrum');
-     if (modal === 'resource') {
-       data.subject = resourceCategory(data.subject);
-       setResourceView('links');
-     }
+     if (modal === 'resource') setResourceView('links');
      if (modal === 'document') {
        const id = uid();
-       await add('document', title, { ...data, subject: resourceCategory(data.subject), parent: id, version: '1' }, id);
+       await add('document', title, { ...data, parent: id, version: '1' }, id);
      } else {
        await add(modal, title, { ...data, author });
      }
@@ -613,21 +615,32 @@ export default function Home(){
             <button className="button secondary" onClick={() => open('scrum')}><Plus size={16} />스크럼 작성</button>
           </div>
           {planView === 'board' ? <div className="kanban">
-            {taskStatuses.map(status => <section className="kanban-col" key={status}>
-              <div className="kanban-head"><Status value={status} /><span className="count">{tasks.filter(task => task.data.status === status).length}</span></div>
+            {taskStatuses.map(({ label: status, tone }) => <section className="kanban-col" key={status}>
+              <div className="kanban-head">
+                <span className={`status-pill task-status-${tone}`}><span aria-hidden="true" />{status}</span>
+                <span className="count">{tasks.filter(task => task.data.status === status).length}</span>
+              </div>
               {tasks.filter(task => task.data.status === status).map(task => <article className="task-card" key={task.id}>
-                <span className="pill">{task.data.subject || '공통'}</span><h3>{task.title}</h3>
+                <span className="pill">{resourceCategory(task.data.subject)}</span><h3>{task.title}</h3>
                 {task.data.note && <p>{task.data.note}</p>}
                 <div className="task-meta"><span><Users size={14} />{task.data.author || '나'}</span><span><CalendarDays size={14} />{task.data.date || '마감 미정'}</span></div>
-                <select aria-label={task.title + ' 상태'} value={task.data.status} onChange={event => void update(task, { ...task.data, status: event.target.value })}>
-                  {taskStatuses.map(state => <option key={state}>{state}</option>)}
-                </select>
+                <TaskStatusSelect label={`${task.title} 상태`} value={task.data.status}
+                  onChange={status => void update(task, { ...task.data, status })} />
               </article>)}
               {!tasks.some(task => task.data.status === status) && <div className="column-empty">등록된 할 일이 없어요.</div>}
             </section>)}
           </div> : <div className="scrum-feed">
             {of('scrum').slice().reverse().map(scrum => <article className="panel" key={scrum.id}>
-              <div className="panel-head"><div className="row-identity"><span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span><div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div></div><span className="pill">{scrum.data.date}</span></div>
+              <div className="panel-head">
+                <div className="row-identity">
+                  <span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span>
+                  <div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div>
+                </div>
+                <div className="scrum-meta">
+                  <span className="pill">{resourceCategory(scrum.data.subject)}</span>
+                  {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
+                </div>
+              </div>
               <div className="scrum-body">
                 <div><strong>어제 한 일</strong><p>{scrum.data.yesterday || '—'}</p></div>
                 <div><strong>오늘 할 일</strong><p>{scrum.data.today || '—'}</p></div>
@@ -815,7 +828,19 @@ export default function Home(){
        </span>
        {selectedEventAuthors && <p className="event-authors">작성자 {selectedEventAuthors}</p>}
        <p>{selected.data.note}</p>
-     </div> : <form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal === 'event' && <ScheduleFields initialDate={today} members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
+     </div> : <form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
+       {subjectLabels[modal] && <label>{subjectLabels[modal]}
+         <select name="subject" defaultValue="기타" disabled={busy}>
+           {resourceCategories.map(category => <option key={category}>{category}</option>)}
+         </select>
+       </label>}
+       {modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}
+       {(modal === 'task' || modal === 'scrum') && <label>{modal === 'scrum' ? '마감 날짜' : '날짜'}
+         <input name="date" type="date" defaultValue={today} required />
+       </label>}
+       {modal === 'event' && <ScheduleFields initialDate={today} members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
+       {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
+       {modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
    </section>
  </div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
@@ -823,6 +848,19 @@ export default function Home(){
 }
 function Brand() {
   return <span className="brand"><span className="brand-icon"><Clover size={25} /></span><strong>모아</strong></span>;
+}
+
+function TaskStatusSelect({ label, value, onChange }: {
+  label?: string;
+  value?: string;
+  onChange?: (status: string) => void;
+}) {
+  return <span className="task-status-select">
+    <span className="task-status-dot" aria-hidden="true" />
+    <select name="status" aria-label={label} value={value} onChange={event => onChange?.(event.target.value)}>
+      {taskStatuses.map(status => <option key={status.label} data-tone={status.tone}>{status.label}</option>)}
+    </select>
+  </span>;
 }
 
 function Status({ value }: { value: string }) {

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
+import { resourceCategory } from '@/lib/resource-categories';
 import { scheduleDates, scheduleTone } from '@/lib/schedule';
 import styles from './home-dashboard.module.css';
 
@@ -120,7 +121,7 @@ export default function HomeDashboard(props: Props) {
             <input type="checkbox" checked={isDone(t)} onChange={() => props.onToggleTask(t)} />
             <span className={styles.box} aria-hidden="true"><Check size={14} strokeWidth={3} /></span>
             <span className={styles.taskTitle}>{t.title}</span>
-            <span className={t.data.date < today ? styles.late : styles.meta}>{t.data.date < today ? `${-daysUntil(t.data.date, today)}일 지남` : t.data.subject}</span>
+            <span className={t.data.date < today ? styles.late : styles.meta}>{t.data.date < today ? `${-daysUntil(t.data.date, today)}일 지남` : resourceCategory(t.data.subject)}</span>
           </label>)}
             <button type="button" className="text-button" onClick={() => onAdd('task')}><Plus size={16} />할 일 추가</button>
           </div> : <EmptyPanel icon={<ClipboardList size={20} />} text="오늘 등록된 할 일이 없어요.">

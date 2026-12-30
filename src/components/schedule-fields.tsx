@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FocusEvent } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { CalendarDays, ChevronDown, Users } from 'lucide-react';
 import { DayPicker } from 'react-day-picker';
@@ -9,7 +9,7 @@ import 'react-day-picker/style.css';
 import type { Member } from '@/components/member-stack';
 import { ProfileAvatar } from '@/components/profile-form';
 import { dateKey, type Entry } from '@/lib/model';
-import { scheduleCategories, scheduleCategory, scheduleCategoryTones, scheduleEndDate, scheduleMemberIds } from '@/lib/schedule';
+import { normalizeScheduleTime, scheduleCategories, scheduleCategory, scheduleCategoryTones, scheduleEndDate, scheduleMemberIds } from '@/lib/schedule';
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const calendarLabels = { labelPrevious: () => '이전 달', labelNext: () => '다음 달' };
@@ -64,6 +64,11 @@ function ScheduleDatePicker({ label, date, earliestDate, onSelect }: {
 function calendarDate(value: string) {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day);
+}
+
+function formatTimeField(event: FocusEvent<HTMLInputElement>) {
+  const time = normalizeScheduleTime(event.currentTarget.value);
+  if (time) event.currentTarget.value = time;
 }
 
 function ScheduleMemberPicker({ label, name, members, initialIds, savedNames, preserveSelection, refreshMembers }: {
@@ -133,9 +138,11 @@ export default function ScheduleFields({ initialDate, existingEvent, members, cu
         if (endDate.getTime() === startDate.getTime() || endDate < nextDate) setEndDate(nextDate);
         setStartDate(nextDate);
       }} />
-      <label>시작 시간<input name="time" type="time" defaultValue={existingEvent?.data.time} /></label>
+      <label>시작 시간<input name="time" type="text" inputMode="numeric" autoComplete="off" placeholder="09:00"
+        className="schedule-time-input" defaultValue={existingEvent?.data.time} onBlur={formatTimeField} /></label>
       <ScheduleDatePicker label="종료일" date={endDate} earliestDate={startDate} onSelect={setEndDate} />
-      <label>종료 시간<input name="endTime" type="time" defaultValue={existingEvent?.data.endTime} /></label>
+      <label>종료 시간<input name="endTime" type="text" inputMode="numeric" autoComplete="off" placeholder="10:00"
+        className="schedule-time-input" defaultValue={existingEvent?.data.endTime} onBlur={formatTimeField} /></label>
     </fieldset>
     <fieldset className="schedule-category-field">
       <legend>일정 구분</legend>

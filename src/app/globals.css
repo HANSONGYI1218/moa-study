@@ -749,7 +749,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   font-weight: 600;
   color: var(--muted);
 }
-.schedule-date-trigger, .schedule-date-time input[type='time'] {
+.schedule-date-trigger, .schedule-time-input {
   width: 100%;
   min-height: 38px;
   padding: 6px 10px;

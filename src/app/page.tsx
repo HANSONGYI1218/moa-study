@@ -13,7 +13,7 @@ import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
-import { scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
+import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
@@ -223,6 +223,12 @@ export default function Home(){
        if (!data.date || !data.endDate || data.endDate < data.date) {
          throw Error('시작일과 종료일을 확인해 주세요.');
        }
+       const time = normalizeScheduleTime(data.time);
+       const endTime = normalizeScheduleTime(data.endTime);
+       if (data.time && !time) throw Error('시작 시간을 09:00처럼 입력해 주세요.');
+       if (data.endTime && !endTime) throw Error('종료 시간을 10:00처럼 입력해 주세요.');
+       data.time = time ?? '';
+       data.endTime = endTime ?? '';
        if (data.date === data.endDate && data.time && data.endTime && data.endTime < data.time) {
          throw Error('종료 시간을 시작 시간과 같거나 이후로 설정해 주세요.');
        }

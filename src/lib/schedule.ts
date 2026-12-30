@@ -19,6 +19,12 @@ export function scheduleTone(entry: Entry) {
   return entry.kind === 'job' ? scheduleCategoryTones.데드라인 : scheduleCategoryTones[scheduleCategory(entry.data.category)];
 }
 
+export function normalizeScheduleTime(value: string | undefined) {
+  const match = /^([01]?\d|2[0-3]):?([0-5]\d)$/.exec(value?.trim() ?? '');
+  if (!match) return undefined;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
 export function scheduleMemberIds(value: string | undefined): string[] {
   if (!value) return [];
   try {

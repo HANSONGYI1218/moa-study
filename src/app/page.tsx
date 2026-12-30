@@ -1,10 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy, Pencil } from 'lucide-react';
 import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
-import MemberStack from '@/components/member-stack';
+import MemberStack, { type Member } from '@/components/member-stack';
 import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
@@ -13,17 +13,17 @@ import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
-import { scheduleAuthorIds, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleTone } from '@/lib/schedule';
+import { scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'profile' | 'workspace' | 'invite' | 'connection';
+type Modal = Kind | 'event-edit' | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류', scrum: '분류' };
-const modalLabels: Partial<Record<Modal, string>> = { profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
+const modalLabels: Partial<Record<Modal, string>> = { 'event-edit': '일정 수정', profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
 const taskStatuses = [
   { label: '할 일', tone: 'todo' },
@@ -72,6 +72,7 @@ export default function Home(){
  const currentName = displayName(user);
  const currentAvatar = user ? profiles?.get(user.id)?.avatar_url : undefined;
  const demo=!supabase; const today=dateKey();
+ const editingEvent = modal === 'event-edit' && selected?.kind === 'event' ? selected : undefined;
  const say=(s:string)=>setNotice(s);
  const loadRequest = useRef(0);
  const arrivedWhileLoading = useRef<Entry[]>([]);
@@ -168,7 +169,25 @@ export default function Home(){
    addItem(entry);
    return entry;
  }
- async function update(e:Entry,data:Record<string,string>){try{if(supabase){const {error}=await supabase.from('entries').update({data}).eq('id',e.id).select().single();if(error)throw error;if(workspace)await load(workspace.id);}else setItems(prev=>prev.map(x=>x.id===e.id?{...x,data}:x));}catch{say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');}}
+ async function saveEntryChanges(entry: Entry, changes: { data: Entry['data']; title?: string }) {
+   if (!supabase) {
+     const saved = { ...entry, ...changes };
+     addItem(saved);
+     return saved;
+   }
+   const { data: saved, error } = await supabase.from('entries').update(changes)
+     .eq('id', entry.id).eq('workspace_id', entry.workspace_id).select().single<Entry>();
+   if (error) throw error;
+   addItem(saved);
+   return saved;
+ }
+ async function update(entry: Entry, data: Entry['data']) {
+   try {
+     await saveEntryChanges(entry, { data });
+   } catch {
+     say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');
+   }
+ }
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
  const jobs=of('job'),tasks=of('task'), events: Entry[]=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
  const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
@@ -176,6 +195,10 @@ export default function Home(){
  const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
+ function canEditEvent(entry: Entry) {
+   return entry.kind === 'event' && entry.workspace_id === (workspace?.id ?? 'demo')
+     && entry.created_by === (user?.id ?? (demo ? 'demo' : undefined));
+ }
  async function submit(event: FormEvent<HTMLFormElement>) {
    event.preventDefault();
    if (busy || !modal || modal === 'profile' || modal === 'workspace' || modal === 'invite' || modal === 'connection') return;
@@ -188,40 +211,53 @@ export default function Home(){
    const { title } = data;
    delete data.title;
    if (!title) return;
+   const kind = modal === 'event-edit' ? 'event' : modal;
 
    setBusy(true);
    try {
-     let author = user ? currentName : '나';
+     const original = editingEvent && items.find(entry => entry.id === editingEvent.id && canEditEvent(entry));
+     if (modal === 'event-edit' && !original) throw Error('수정할 수 있는 일정을 찾지 못했어요.');
+     if (!original && kind !== 'document') data.author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
-     if (modal === 'event') {
+     if (kind === 'event') {
        if (!data.date || !data.endDate || data.endDate < data.date) {
          throw Error('시작일과 종료일을 확인해 주세요.');
        }
        if (data.date === data.endDate && data.time && data.endTime && data.endTime < data.time) {
          throw Error('종료 시간을 시작 시간과 같거나 이후로 설정해 주세요.');
        }
-       const authorIds = scheduleAuthorIds(data.authorIds);
-       const authors = members.filter(member => authorIds.includes(member.id));
-       if (!authors.length) throw Error('작성자를 한 명 이상 선택해 주세요.');
-       const category = resourceCategory(data.category);
+       if (!original || form.has('authorIds')) {
+         const authorIds = scheduleMemberIds(data.authorIds);
+         const authors = members.filter(member => authorIds.includes(member.id));
+         if (!authors.length) throw Error('작성자를 한 명 이상 선택해 주세요.');
+         data.authorIds = JSON.stringify(authors.map(member => member.id));
+         data.author = authors.map(member => member.name).join(', ');
+       }
+       if (form.has('participantIds')) {
+         const participantIds = scheduleMemberIds(data.participantIds);
+         data.participantIds = JSON.stringify(members.filter(member => participantIds.includes(member.id)).map(member => member.id));
+       }
+       const category = scheduleCategory(data.category);
        data.category = category;
        data.color = scheduleCategoryTones[category];
-       data.authorIds = JSON.stringify(authors.map(member => member.id));
-       author = authors.map(member => member.name).join(', ');
      }
-     if (subjectLabels[modal]) data.subject = resourceCategory(data.subject);
-     if (modal === 'scrum') setPlanView('scrum');
-     if (modal === 'document') {
+     if (subjectLabels[kind]) data.subject = resourceCategory(data.subject);
+     if (kind === 'scrum') setPlanView('scrum');
+     if (original) {
+       const saved = await saveEntryChanges(original, { title, data: { ...original.data, ...data } });
+       setSelected(saved);
+       setModal('event');
+     } else if (kind === 'document') {
        const id = uid();
        await add('document', title, { ...data, parent: id, version: '1' }, id);
      } else {
-       await add(modal, title, { ...data, author });
+       await add(kind, title, data);
      }
-     if (modal === 'event' && page === 'calendar') {
+     if (kind === 'event' && page === 'calendar' && original?.data.date !== data.date) {
        const [year, monthNumber, day] = data.date.split('-').map(Number);
        setMonth(new Date(year, monthNumber - 1, day));
      }
-     setModal(null);
+     if (!original) setModal(null);
      say('저장했어요.');
    } catch (error) {
      say(error instanceof Error ? error.message : '저장하지 못했어요.');
@@ -399,9 +435,12 @@ export default function Home(){
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
   function scheduleAuthorNames(entry: Entry) {
-    const names = scheduleAuthorIds(entry.data.authorIds).map(id => members.find(member => member.id === id)?.name);
+    const names = scheduleMemberIds(entry.data.authorIds).map(id => members.find(member => member.id === id)?.name);
     if (names.length && names.every(Boolean)) return names.join(', ');
     return entry.data.author || members.find(member => member.id === entry.created_by)?.name;
+  }
+  function scheduleParticipants(entry: Entry) {
+    return scheduleMemberIds(entry.data.participantIds).map(id => members.find(member => member.id === id) ?? { id, name: '스터디 멤버' });
   }
   const selectedEventAuthors = selected?.kind === 'event' ? scheduleAuthorNames(selected) : undefined;
   const action = pageActions[page];
@@ -431,13 +470,13 @@ export default function Home(){
     setMobile(false);
   }
 
-  function showEvent(event: Entry) {
+  function showEvent(event: Entry, edit = false) {
     if (event.kind === 'job') {
       navigate('jobs');
       setSelected(jobs.find(job => job.id === event.id) ?? null);
     } else {
       setSelected(event);
-      setModal('event');
+      setModal(edit && canEditEvent(event) ? 'event-edit' : 'event');
     }
   }
 
@@ -670,8 +709,10 @@ export default function Home(){
                   {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
                     <button type="button" key={event.id}
                       className={`calendar-event schedule-tone-${scheduleTone(event)}`}
-                      title={[event.title, event.data.category, scheduleDates(event)].filter(Boolean).join(' · ')} onClick={() => showEvent(event)}>
-                      {date === event.data.date && event.data.time ? event.data.time + ' ' : ''}{event.title}
+                      title={`${event.title} · ${scheduleCategory(event.data.category)} · ${scheduleDates(event)}`}
+                      onClick={() => showEvent(event, true)}>
+                      [{scheduleCategory(event.data.category)}] {event.title}
+                      {date === event.data.date && event.data.time ? ` · ${event.data.time}` : ''}
                     </button>
                   )}
                 </div>;
@@ -682,14 +723,17 @@ export default function Home(){
             <div className="panel-head"><h3>이달의 일정</h3><span className="count">{monthEvents.length}</span></div>
             {monthEvents.map(event => {
               const authors = event.kind === 'event' ? scheduleAuthorNames(event) : undefined;
-              return <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
-                <span className={`date-box schedule-tone-${scheduleTone(event)}`}>
-                  <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
-                </span>
-                <span>
-                  <strong>{event.title}</strong>
-                  <small>{event.data.category} · {scheduleDates(event)}</small>
+              return <button className={`schedule-row schedule-tone-${scheduleTone(event)}`} key={event.id} onClick={() => showEvent(event)}>
+                <strong className="schedule-row-title">
+                  <span className="schedule-swatch" aria-hidden="true" />
+                  <span>[{scheduleCategory(event.data.category)}] {event.title}</span>
+                </strong>
+                <span className="schedule-row-meta">
                   {authors && <small>작성자 {authors}</small>}
+                  <span className="schedule-row-time">
+                    <small>{scheduleDates(event)}</small>
+                    <ParticipantAvatars members={scheduleParticipants(event)} />
+                  </span>
                 </span>
               </button>;
             })}
@@ -764,7 +808,7 @@ export default function Home(){
    onOpen={() => { setModal(null); openEntry(incoming); setIncoming(null); }} paused={!pageVisible} onClose={() => setIncoming(null)} />}
  {notice&&<div role="status" className="toast">{notice}<button aria-label="알림 닫기" onClick={()=>setNotice('')}><X size={16}/></button></div>}
  {modal && <div className="modal-overlay" onClick={() => { if (!modalBusy) setModal(null); }}>
-   <section role="dialog" aria-modal="true" aria-label={modalLabels[modal] ?? labels[modal] ?? '항목'}
+   <section role="dialog" aria-modal="true" aria-label={modal === 'event' && selected?.kind === 'event' ? '일정 상세' : modalLabels[modal] ?? labels[modal] ?? '항목'}
      className="modal" onClick={event => event.stopPropagation()}>
      <div className="panel-head">
        <h2>{modalLabels[modal] ?? (selected?.kind === 'event' ? '일정 상세' : `${labels[modal]} 추가`)}</h2>
@@ -801,15 +845,25 @@ export default function Home(){
        </div>
      </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'connection' ?
        <p>현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.</p>
-     : selected?.kind === 'event' ? <div className="event-detail">
+     : modal === 'event' && selected?.kind === 'event' ? <div className="event-detail">
        <h3>{selected.title}</h3>
        <p>{scheduleDates(selected, 'full')}</p>
        <span className={`pill schedule-tone-${scheduleTone(selected)}`}>
-         <span className="schedule-swatch" aria-hidden="true" />{selected.data.category}
+         <span className="schedule-swatch" aria-hidden="true" />{scheduleCategory(selected.data.category)}
        </span>
        {selectedEventAuthors && <p className="event-authors">작성자 {selectedEventAuthors}</p>}
+       <ParticipantAvatars members={scheduleParticipants(selected)} />
        <p>{selected.data.note}</p>
-     </div> : <form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
+       {canEditEvent(selected) && <div className="event-detail-actions">
+         <button className="button secondary" onClick={() => showEvent(selected, true)} disabled={modalBusy}>
+           <Pencil size={16} aria-hidden="true" />일정 수정
+         </button>
+       </div>}
+     </div> : modal === 'event-edit' && !editingEvent ? <p>수정할 일정을 다시 열어 주세요.</p>
+     : <form onSubmit={submit} key={editingEvent?.id ?? modal}>
+       <label>제목<input name="title" defaultValue={editingEvent?.title} required maxLength={200}
+         placeholder={modal === 'scrum' ? '예: 송이의 오늘 기록' : '제목을 입력해 주세요'} /></label>
+       {modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
        {subjectLabels[modal] && <label>{subjectLabels[modal]}
          <select name="subject" defaultValue="기타" disabled={busy}>
            {resourceCategories.map(category => <option key={category}>{category}</option>)}
@@ -819,9 +873,10 @@ export default function Home(){
        {(modal === 'task' || modal === 'scrum') && <label>{modal === 'scrum' ? '마감 날짜' : '날짜'}
          <input name="date" type="date" defaultValue={today} required />
        </label>}
-       {modal === 'event' && <ScheduleFields initialDate={today} members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
+       {(modal === 'event' || modal === 'event-edit') && <ScheduleFields initialDate={today} existingEvent={editingEvent}
+         members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
        {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
-       {modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
+       {modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} defaultValue={editingEvent?.data.note} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
    </section>
  </div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
@@ -829,6 +884,16 @@ export default function Home(){
 }
 function Brand() {
   return <span className="brand"><span className="brand-icon"><Clover size={25} /></span><strong>모아</strong></span>;
+}
+
+function ParticipantAvatars({ members }: { members: Member[] }) {
+  if (!members.length) return null;
+  const names = `참여 인원 ${members.length}명 · ${members.map(member => member.name).join(', ')}`;
+  const remaining = members.length - 3;
+  return <span className="schedule-participants" role="img" aria-label={names} title={names}>
+    {members.slice(0, 3).map(member => <ProfileAvatar key={member.id} name={member.name} src={member.avatarUrl} />)}
+    {remaining > 0 && <span className="schedule-participants-overflow" aria-hidden="true">+{remaining}</span>}
+  </span>;
 }
 
 function TaskStatusSelect({ label, value, onChange }: {

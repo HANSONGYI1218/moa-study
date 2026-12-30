@@ -3,7 +3,7 @@ import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, Hist
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
 import { resourceCategory } from '@/lib/resource-categories';
-import { scheduleDates, scheduleTone } from '@/lib/schedule';
+import { scheduleCategory, scheduleDates, scheduleTone } from '@/lib/schedule';
 import styles from './home-dashboard.module.css';
 
 type Profile = { display_name: string; avatar_url?: string };
@@ -78,7 +78,7 @@ export default function HomeDashboard(props: Props) {
             <strong>{e.title}</strong>
             <span className={styles.meta}>
               {e.kind === 'event' && <span className={`schedule-swatch schedule-tone-${scheduleTone(e)} ${styles.scheduleDot}`} aria-hidden="true" />}
-              {e.kind === 'job' ? `${e.data.company} 지원 마감` : e.data.category}, {scheduleDates(e)}
+              {e.kind === 'job' ? `${e.data.company} 지원 마감` : scheduleCategory(e.data.category)}, {scheduleDates(e)}
             </span>
           </button>;
         })}

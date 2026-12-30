@@ -1,28 +1,29 @@
 import type { Entry } from '@/lib/model';
-import { resourceCategories } from '@/lib/resource-categories';
+
+export const scheduleCategories = ['스터디', '면접', '데드라인', '기타'] as const;
 
 export const scheduleCategoryTones = {
-  자소서: 'violet',
-  포트폴리오: 'blue',
-  어학: 'green',
-  자격증: 'yellow',
+  스터디: 'violet',
   면접: 'pink',
-  '기업 분석': 'teal',
+  데드라인: 'deadline',
   기타: 'slate',
-} as const satisfies Record<(typeof resourceCategories)[number], string>;
+} as const satisfies Record<(typeof scheduleCategories)[number], string>;
 
-export function scheduleTone(entry: Entry) {
-  if (entry.kind === 'job') return 'deadline';
-  const category = resourceCategories.find(name => name === entry.data.category);
-  if (category) return scheduleCategoryTones[category];
-  return Object.values(scheduleCategoryTones).find(tone => tone === entry.data.color) ?? 'violet';
+export function scheduleCategory(value: string | undefined) {
+  if (value === '공고 마감') return '데드라인';
+  if (value === '시험' || value === '어학' || value === '자격증') return '스터디';
+  return scheduleCategories.find(category => category === value) ?? '기타';
 }
 
-export function scheduleAuthorIds(value: string | undefined): string[] {
+export function scheduleTone(entry: Entry) {
+  return entry.kind === 'job' ? scheduleCategoryTones.데드라인 : scheduleCategoryTones[scheduleCategory(entry.data.category)];
+}
+
+export function scheduleMemberIds(value: string | undefined): string[] {
   if (!value) return [];
   try {
     const ids: unknown = JSON.parse(value);
-    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+    return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === 'string'))] : [];
   } catch {
     return [];
   }

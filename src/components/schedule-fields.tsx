@@ -8,9 +8,8 @@ import { ko } from 'react-day-picker/locale';
 import 'react-day-picker/style.css';
 import type { Member } from '@/components/member-stack';
 import { ProfileAvatar } from '@/components/profile-form';
-import { dateKey } from '@/lib/model';
-import { resourceCategories } from '@/lib/resource-categories';
-import { scheduleCategoryTones } from '@/lib/schedule';
+import { dateKey, type Entry } from '@/lib/model';
+import { scheduleCategories, scheduleCategory, scheduleCategoryTones, scheduleEndDate, scheduleMemberIds } from '@/lib/schedule';
 
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const calendarLabels = { labelPrevious: () => '이전 달', labelNext: () => '다음 달' };
@@ -62,20 +61,68 @@ function ScheduleDatePicker({ label, date, earliestDate, onSelect }: {
   </div>;
 }
 
-export default function ScheduleFields({ initialDate, members, currentUserId, refreshMembers }: {
+function calendarDate(value: string) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function ScheduleMemberPicker({ label, name, members, initialIds, savedNames, preserveSelection, refreshMembers }: {
+  label: string;
+  name: string;
+  members: Member[];
+  initialIds: string[];
+  savedNames?: string;
+  preserveSelection: boolean;
+  refreshMembers: () => void;
+}) {
+  const [selectedIds, setSelectedIds] = useState(initialIds);
+  const [changed, setChanged] = useState(false);
+  const selectedMembers = members.filter(member => selectedIds.includes(member.id));
+  const names = !changed && savedNames && selectedMembers.length < selectedIds.length
+    ? savedNames : selectedMembers.map(member => member.name).join(', ');
+
+  return <div className="schedule-member-field">
+    <span>{label}</span>
+    {(!preserveSelection || changed) && <input type="hidden" name={name} value={JSON.stringify(selectedMembers.map(member => member.id))} />}
+    <Popover.Root onOpenChange={open => { if (open) refreshMembers(); }}>
+      <Popover.Trigger type="button" className="schedule-date-trigger schedule-member-trigger"
+        aria-label={names ? `${label} 선택, ${names}` : `${label} 선택`}>
+        <Users size={16} aria-hidden="true" />
+        <span>{names || '스터디 멤버 선택'}</span>
+        {selectedMembers.length > 1 && <small>{selectedMembers.length}명</small>}
+        <ChevronDown size={14} aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="schedule-date-positioner" align="start" sideOffset={6}>
+          <Popover.Popup className="schedule-member-popup">
+            <Popover.Title className="sr-only">{label} 선택</Popover.Title>
+            {members.map(member => <label className="schedule-member-option" key={member.id}>
+              <ProfileAvatar name={member.name} src={member.avatarUrl} />
+              <span>{member.name}</span>
+              <input type="checkbox" checked={selectedIds.includes(member.id)} onChange={event => {
+                const checked = event.target.checked;
+                setSelectedIds(previous => checked ? [...previous, member.id] : previous.filter(id => id !== member.id));
+                setChanged(true);
+              }} />
+            </label>)}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  </div>;
+}
+
+export default function ScheduleFields({ initialDate, existingEvent, members, currentUserId, refreshMembers }: {
   initialDate: string;
+  existingEvent?: Entry;
   members: Member[];
   currentUserId: string;
   refreshMembers: () => void;
 }) {
-  const [startDate, setStartDate] = useState(() => {
-    const [year, month, day] = initialDate.split('-').map(Number);
-    return new Date(year, month - 1, day);
-  });
-  const [endDate, setEndDate] = useState(startDate);
-  const [selectedAuthors, setSelectedAuthors] = useState([currentUserId]);
-  const authors = members.filter(member => selectedAuthors.includes(member.id));
-  const authorNames = authors.map(member => member.name).join(', ');
+  const [startDate, setStartDate] = useState(() => calendarDate(existingEvent?.data.date || initialDate));
+  const [endDate, setEndDate] = useState(() => existingEvent?.data.date ? calendarDate(scheduleEndDate(existingEvent)) : startDate);
+  const savedAuthors = scheduleMemberIds(existingEvent?.data.authorIds);
+  const savedParticipants = scheduleMemberIds(existingEvent?.data.participantIds);
 
   return <>
     <input type="hidden" name="date" value={dateKey(startDate)} />
@@ -86,47 +133,24 @@ export default function ScheduleFields({ initialDate, members, currentUserId, re
         if (endDate.getTime() === startDate.getTime() || endDate < nextDate) setEndDate(nextDate);
         setStartDate(nextDate);
       }} />
-      <label>시작 시간<input name="time" type="time" /></label>
+      <label>시작 시간<input name="time" type="time" defaultValue={existingEvent?.data.time} /></label>
       <ScheduleDatePicker label="종료일" date={endDate} earliestDate={startDate} onSelect={setEndDate} />
-      <label>종료 시간<input name="endTime" type="time" /></label>
+      <label>종료 시간<input name="endTime" type="time" defaultValue={existingEvent?.data.endTime} /></label>
     </fieldset>
     <fieldset className="schedule-category-field">
       <legend>일정 구분</legend>
       <div className="schedule-category-options">
-        {resourceCategories.map(category => <label key={category}
+        {scheduleCategories.map(category => <label key={category}
           className={`schedule-category-choice schedule-tone-${scheduleCategoryTones[category]}`}>
-          <input type="radio" name="category" value={category} defaultChecked={category === '기타'} />
+          <input type="radio" name="category" value={category} defaultChecked={category === scheduleCategory(existingEvent?.data.category)} />
           <span className="schedule-swatch" aria-hidden="true" />{category}
         </label>)}
       </div>
     </fieldset>
-    <div className="schedule-author-field">
-      <span>작성자</span>
-      <input type="hidden" name="authorIds" value={JSON.stringify(authors.map(member => member.id))} />
-      <Popover.Root onOpenChange={open => { if (open) refreshMembers(); }}>
-        <Popover.Trigger type="button" className="schedule-date-trigger schedule-author-trigger"
-          aria-label={authorNames ? `작성자 선택, ${authorNames}` : '작성자 선택'}>
-          <Users size={16} aria-hidden="true" />
-          <span>{authorNames || '스터디 멤버 선택'}</span>
-          {authors.length > 1 && <small>{authors.length}명</small>}
-          <ChevronDown size={14} aria-hidden="true" />
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner className="schedule-date-positioner" align="start" sideOffset={6}>
-            <Popover.Popup className="schedule-author-popup">
-              <Popover.Title className="sr-only">작성자 선택</Popover.Title>
-              {members.map(member => <label className="schedule-author-option" key={member.id}>
-                <ProfileAvatar name={member.name} src={member.avatarUrl} />
-                <span>{member.name}</span>
-                <input type="checkbox" checked={selectedAuthors.includes(member.id)} onChange={event => {
-                  const checked = event.target.checked;
-                  setSelectedAuthors(previous => checked ? [...previous, member.id] : previous.filter(id => id !== member.id));
-                }} />
-              </label>)}
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-    </div>
+    <ScheduleMemberPicker label="작성자" name="authorIds" members={members}
+      initialIds={savedAuthors.length ? savedAuthors : [existingEvent?.created_by ?? currentUserId]}
+      savedNames={existingEvent?.data.author} preserveSelection={!!existingEvent} refreshMembers={refreshMembers} />
+    <ScheduleMemberPicker label="참여 인원" name="participantIds" members={members}
+      initialIds={savedParticipants} preserveSelection={!!existingEvent} refreshMembers={refreshMembers} />
   </>;
 }

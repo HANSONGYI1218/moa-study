@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
 import styles from './home-dashboard.module.css';
@@ -24,6 +24,7 @@ type Props = {
 };
 
 const quickAdd: [Kind, string][] = [['task', '할 일'], ['scrum', '스크럼'], ['job', '공고'], ['event', '일정'], ['resource', '자료'], ['document', '문서']];
+const deadlineLimit = 4;
 const isDone = (task: Entry) => task.data.status === '완료';
 const shortDate = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일`;
 
@@ -31,7 +32,7 @@ export default function HomeDashboard(props: Props) {
   const { today, me, profiles, tasks, scrums, recent, onAdd, onOpen, onOpenPlan } = props;
 
   // A deadline stops mattering once the application is in.
-  const deadlines = props.upcoming.filter(e => e.kind !== 'job' || !['지원 완료', '면접 중', '완료'].includes(e.data.status)).slice(0, 4);
+  const deadlines = props.upcoming.filter(e => e.kind !== 'job' || !['지원 완료', '면접 중', '완료'].includes(e.data.status)).slice(0, deadlineLimit);
 
   const myTasks = tasks.filter(t => t.created_by === me.id && t.data.date);
   const overdue = myTasks.filter(t => t.data.date < today && !isDone(t)).sort((a, b) => a.data.date.localeCompare(b.data.date));
@@ -66,8 +67,8 @@ export default function HomeDashboard(props: Props) {
       </div>
     </header>
 
-    <Section title="곧 다가와요" action={<button type="button" className="text-button" onClick={props.onOpenCalendar}>캘린더 보기</button>}>
-      {deadlines.length ? <div className={styles.deadlines}>
+    <Section title="곧 다가와요" action={{ label: '캘린더 보기', onClick: props.onOpenCalendar }}>
+      <div className={styles.deadlines}>
         {deadlines.map((e, i) => {
           const days = daysUntil(e.data.date, today);
           return <button type="button" key={e.id} onClick={() => onOpen(e)}
@@ -77,12 +78,22 @@ export default function HomeDashboard(props: Props) {
             <span className={styles.meta}>{e.kind === 'job' ? `${e.data.company} 지원 마감` : e.data.category}, {shortDate(e.data.date)}{e.data.time && ` ${e.data.time}`}</span>
           </button>;
         })}
-      </div> : <p className={styles.blank}>다가오는 마감이나 일정이 없어요. <button type="button" className="text-button" onClick={() => onAdd('job')}>공고 등록</button></p>}
+        {deadlines.length < deadlineLimit && <div className={styles.emptyDeadline}>
+          <EmptyPanel icon={<CalendarDays size={20} />} text={deadlines.length ? '다른 일정을 등록해 보세요.' : '예정된 일정이 없어요.'}>
+            <button type="button" className="text-button" onClick={() => onAdd('event')}><Plus size={16} />일정 추가</button>
+          </EmptyPanel>
+        </div>}
+        {!deadlines.length && <div className={styles.emptyDeadline}>
+          <EmptyPanel icon={<BriefcaseBusiness size={20} />} text="다가오는 공고 마감이 없어요.">
+            <button type="button" className="text-button" onClick={() => onAdd('job')}><Plus size={16} />공고 등록</button>
+          </EmptyPanel>
+        </div>}
+      </div>
     </Section>
 
     <div className={styles.columns}>
       <Section title="오늘 스터디원은" note={`${members.length}명 중 ${written}명이 스크럼을 썼어요`}
-        action={<button type="button" className="text-button" onClick={() => onOpenPlan('scrum')}>스크럼 모두 보기</button>}>
+        action={{ label: '스크럼 모두 보기', onClick: () => onOpenPlan('scrum') }}>
         <ul className={styles.members}>
           {members.map(m => <li key={m.id} className={m.scrum ? '' : styles.waiting}>
             <ProfileAvatar name={m.name} src={m.avatar} />
@@ -93,7 +104,7 @@ export default function HomeDashboard(props: Props) {
                 {m.scrum.data.blocker && <p className={styles.blocker}><b>막힌 점</b> {m.scrum.data.blocker}</p>}
               </> : m.id === me.id
                 ? <button type="button" className="button secondary compact" onClick={() => onAdd('scrum')}>오늘 스크럼 쓰기</button>
-                : <p>아직 스크럼을 쓰지 않았어요</p>}
+                : <p>아직 스크럼을 쓰지 않았어요.</p>}
             </div>
             {m.total > 0 && <span className={styles.progress}>할 일 <b>{m.done}/{m.total}</b></span>}
           </li>)}
@@ -101,32 +112,55 @@ export default function HomeDashboard(props: Props) {
       </Section>
 
       <div className={styles.side}>
-        <Section title="내 할 일" action={<button type="button" className="text-button" onClick={() => onOpenPlan('board')}>플랜 보기</button>}>
-          {mine.map(t => <label key={t.id} className={styles.task}>
+        <Section title="내 할 일" action={{ label: '플랜 보기', onClick: () => onOpenPlan('board') }}>
+          {mine.length ? <div className={styles.entries}>{mine.map(t => <label key={t.id} className={styles.task}>
             <input type="checkbox" checked={isDone(t)} onChange={() => props.onToggleTask(t)} />
             <span className={styles.box} aria-hidden="true"><Check size={14} strokeWidth={3} /></span>
             <span className={styles.taskTitle}>{t.title}</span>
             <span className={t.data.date < today ? styles.late : styles.meta}>{t.data.date < today ? `${-daysUntil(t.data.date, today)}일 지남` : t.data.subject}</span>
           </label>)}
-          {!mine.length && <p className={styles.blank}>세 가지만 정해도 충분해요.</p>}
-          <button type="button" className="text-button" onClick={() => onAdd('task')}><Plus size={16} />할 일 추가</button>
+            <button type="button" className="text-button" onClick={() => onAdd('task')}><Plus size={16} />할 일 추가</button>
+          </div> : <EmptyPanel icon={<ClipboardList size={20} />} text="오늘 등록된 할 일이 없어요.">
+            <button type="button" className="text-button" onClick={() => onAdd('task')}><Plus size={16} />할 일 추가</button>
+          </EmptyPanel>}
         </Section>
 
         <Section title="새로 올라왔어요">
-          {recent.map(e => <button type="button" key={e.id} className={styles.recent} onClick={() => onOpen(e)}>
+          {recent.length ? <div className={styles.entries}>{recent.map(e => <button type="button" key={e.id} className={styles.recent} onClick={() => onOpen(e)}>
             <span className={styles.kind}>{e.kind === 'scrum' ? '스크럼' : props.kindLabels[e.kind] ?? '메시지'}</span>
             <span className={styles.recentTitle}>{e.title}</span>
-          </button>)}
-          {!recent.length && <p className={styles.blank}>공고나 문서를 등록하면 여기에 보여요.</p>}
+            <ArrowRight size={15} className={styles.recentArrow} aria-hidden="true" />
+          </button>)}</div> : <EmptyPanel icon={<History size={20} />} text="공고, 자료, 문서를 등록하면 여기에 보여요." />}
         </Section>
       </div>
     </div>
   </div>;
 }
 
-function Section({ title, note, action, children }: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
+function Section({ title, note, action, children }: {
+  title: string;
+  note?: string;
+  action?: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
   return <section className={styles.section}>
-    <div className={styles.head}><h3>{title}</h3>{note && <span>{note}</span>}{action}</div>
+    <div className={styles.head}>
+      <h3>{title}</h3>
+      {note && <span>{note}</span>}
+      {action && <button type="button" className="text-button" onClick={action.onClick}>
+        {action.label}<ArrowRight size={15} aria-hidden="true" />
+      </button>}
+    </div>
     {children}
   </section>;
+}
+
+function EmptyPanel({ icon, text, children }: { icon: ReactNode; text: string; children?: ReactNode }) {
+  return <div className={styles.emptyPanel}>
+    <span className={styles.emptyIcon} aria-hidden="true">{icon}</span>
+    <div>
+      <p>{text}</p>
+      {children}
+    </div>
+  </div>;
 }

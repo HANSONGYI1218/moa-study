@@ -13,7 +13,7 @@ import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
-import { eventColor, scheduleDates, scheduleEndDate } from '@/lib/schedule';
+import { scheduleAuthorIds, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
@@ -187,6 +187,7 @@ export default function Home(){
 
    setBusy(true);
    try {
+     let author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (modal === 'event') {
        if (!data.date || !data.endDate || data.endDate < data.date) {
@@ -195,7 +196,14 @@ export default function Home(){
        if (data.date === data.endDate && data.time && data.endTime && data.endTime < data.time) {
          throw Error('종료 시간을 시작 시간과 같거나 이후로 설정해 주세요.');
        }
-       data.color = eventColor(data.color).value;
+       const authorIds = scheduleAuthorIds(data.authorIds);
+       const authors = members.filter(member => authorIds.includes(member.id));
+       if (!authors.length) throw Error('작성자를 한 명 이상 선택해 주세요.');
+       const category = resourceCategory(data.category);
+       data.category = category;
+       data.color = scheduleCategoryTones[category];
+       data.authorIds = JSON.stringify(authors.map(member => member.id));
+       author = authors.map(member => member.name).join(', ');
      }
      if (modal === 'scrum') setPlanView('scrum');
      if (modal === 'resource') {
@@ -206,7 +214,7 @@ export default function Home(){
        const id = uid();
        await add('document', title, { ...data, subject: resourceCategory(data.subject), parent: id, version: '1' }, id);
      } else {
-       await add(modal, title, { ...data, author: user ? currentName : '나' });
+       await add(modal, title, { ...data, author });
      }
      if (modal === 'event' && page === 'calendar') {
        const [year, monthNumber, day] = data.date.split('-').map(Number);
@@ -389,6 +397,12 @@ export default function Home(){
     .map(([id, profile]) => ({ id, name: profile.display_name, avatarUrl: profile.avatar_url }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
+  function scheduleAuthorNames(entry: Entry) {
+    const names = scheduleAuthorIds(entry.data.authorIds).map(id => members.find(member => member.id === id)?.name);
+    if (names.length && names.every(Boolean)) return names.join(', ');
+    return entry.data.author || members.find(member => member.id === entry.created_by)?.name;
+  }
+  const selectedEventAuthors = selected?.kind === 'event' ? scheduleAuthorNames(selected) : undefined;
   const action = pageActions[page];
   const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
     <Plus size={17} aria-hidden="true" />{action.label}
@@ -528,7 +542,7 @@ export default function Home(){
       </div>
     </aside>
 
-    <div className="main-shell">
+    <div className={`main-shell${page === 'calendar' ? ' calendar-page' : ''}`}>
       <header className="topbar">
         <div className="breadcrumbs">
           <button className="icon-button mobile-toggle" aria-label={unreadTotal ? `메뉴 열기, 읽지 않은 메시지 ${unreadTotal}개` : '메뉴 열기'} onClick={() => setMobile(true)}><Menu size={21} />{unreadTotal > 0 && <span className="unread-dot" />}</button>
@@ -645,8 +659,8 @@ export default function Home(){
                   <span aria-current={date === today ? 'date' : undefined}>{day.getDate()}</span>
                   {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
                     <button type="button" key={event.id}
-                      className={`calendar-event schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}
-                      title={`${event.title} · ${scheduleDates(event)}`} onClick={() => showEvent(event)}>
+                      className={`calendar-event schedule-tone-${scheduleTone(event)}`}
+                      title={[event.title, event.data.category, scheduleDates(event)].filter(Boolean).join(' · ')} onClick={() => showEvent(event)}>
                       {date === event.data.date && event.data.time ? event.data.time + ' ' : ''}{event.title}
                     </button>
                   )}
@@ -656,12 +670,19 @@ export default function Home(){
           </section>
           <section className="panel month-agenda">
             <div className="panel-head"><h3>이달의 일정</h3><span className="count">{monthEvents.length}</span></div>
-            {monthEvents.map(event => <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
-              <span className={`date-box schedule-tone-${event.kind === 'job' ? 'deadline' : eventColor(event.data.color).value}`}>
-                <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
-              </span>
-              <span><strong>{event.title}</strong><small>{event.data.category} · {scheduleDates(event)}</small></span>
-            </button>)}
+            {monthEvents.map(event => {
+              const authors = event.kind === 'event' ? scheduleAuthorNames(event) : undefined;
+              return <button className="schedule-row" key={event.id} onClick={() => showEvent(event)}>
+                <span className={`date-box schedule-tone-${scheduleTone(event)}`}>
+                  <small>{Number(event.data.date.slice(5, 7))}월</small><strong>{Number(event.data.date.slice(8))}</strong>
+                </span>
+                <span>
+                  <strong>{event.title}</strong>
+                  <small>{event.data.category} · {scheduleDates(event)}</small>
+                  {authors && <small>작성자 {authors}</small>}
+                </span>
+              </button>;
+            })}
             {!monthEvents.length && <Empty text="이달에 등록된 일정이 없어요." />}
           </section>
         </div>}
@@ -786,7 +807,15 @@ export default function Home(){
        </div>
      </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'connection' ?
        <p>현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.</p>
-     : selected?.kind==='event'?<div className="event-detail"><h3>{selected.title}</h3><p>{scheduleDates(selected, 'full')}</p><span className={`pill schedule-tone-${eventColor(selected.data.color).value}`}><span className="schedule-swatch" aria-hidden="true" />{selected.data.category}</span><p>{selected.data.note}</p></div>:<form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal === 'event' && <ScheduleFields initialDate={today} />}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
+     : selected?.kind === 'event' ? <div className="event-detail">
+       <h3>{selected.title}</h3>
+       <p>{scheduleDates(selected, 'full')}</p>
+       <span className={`pill schedule-tone-${scheduleTone(selected)}`}>
+         <span className="schedule-swatch" aria-hidden="true" />{selected.data.category}
+       </span>
+       {selectedEventAuthors && <p className="event-authors">작성자 {selectedEventAuthors}</p>}
+       <p>{selected.data.note}</p>
+     </div> : <form onSubmit={submit}><label>제목<input name="title" required maxLength={200} placeholder={modal==='scrum'?'예: 송이의 오늘 기록':'제목을 입력해 주세요'}/></label>{modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}{(modal === 'resource' || modal === 'document') && <label>{modal === 'document' ? '문서 구분' : '자료 구분'}<select name="subject" defaultValue="기타" disabled={busy}>{resourceCategories.map(category => <option key={category}>{category}</option>)}</select></label>}{modal === 'task' && <label>분류<select name="subject">{subjects.map(v=><option key={v}>{v}</option>)}</select></label>}{modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}{['task','scrum'].includes(modal)&&<label>날짜<input name="date" type="date" defaultValue={today} required/></label>}{modal === 'event' && <ScheduleFields initialDate={today} members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}{modal==='task'&&<label>상태<select name="status"><option>할 일</option><option>진행 중</option><option>완료</option></select></label>}{modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
    </section>
  </div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
-import { eventColor, scheduleDates } from '@/lib/schedule';
+import { scheduleDates, scheduleTone } from '@/lib/schedule';
 import styles from './home-dashboard.module.css';
 
 type Profile = { display_name: string; avatar_url?: string };
@@ -76,7 +76,7 @@ export default function HomeDashboard(props: Props) {
             <span className={styles.dday}>{days < 0 ? '진행 중' : days > 0 ? `D-${days}` : '오늘'}</span>
             <strong>{e.title}</strong>
             <span className={styles.meta}>
-              {e.kind === 'event' && <span className={`schedule-swatch schedule-tone-${eventColor(e.data.color).value} ${styles.scheduleDot}`} aria-hidden="true" />}
+              {e.kind === 'event' && <span className={`schedule-swatch schedule-tone-${scheduleTone(e)} ${styles.scheduleDot}`} aria-hidden="true" />}
               {e.kind === 'job' ? `${e.data.company} 지원 마감` : e.data.category}, {scheduleDates(e)}
             </span>
           </button>;

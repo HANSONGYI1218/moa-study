@@ -162,12 +162,13 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
   </section>;
 }
 
-export default function JobBoard({ jobs, members, currentUserId, selectedId, today, files, documents, orderKey, demo, busy,
-  onSelect, canEdit, onEdit, onStatusChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
+export default function JobBoard({ jobs, members, currentUserId, selectedId, authorId, today, files, documents, orderKey, demo, busy,
+  onSelect, onSelectAuthor, canEdit, onEdit, onStatusChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
   jobs: Entry[];
   members: Member[];
   currentUserId: string;
   selectedId?: string;
+  authorId?: string;
   today: string;
   files: Entry[];
   documents: Entry[];
@@ -175,6 +176,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   demo: boolean;
   busy: boolean;
   onSelect: (entry: Entry | null) => void;
+  onSelectAuthor: (authorId: string) => void;
   canEdit: (entry: Entry) => boolean;
   onEdit: (entry: Entry) => void;
   onStatusChange: (entry: Entry, status: string) => void;
@@ -183,7 +185,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   onOpenDocument: (document: Entry) => void;
   onChangeDocumentLink: (job: Entry, rootId: string, linked: boolean) => Promise<boolean>;
 }) {
-  const [authorId, setAuthorId] = useState(currentUserId);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('전체');
   const [order, setOrder] = useState(() => readJobOrder(orderKey));
@@ -195,7 +196,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   for (const job of jobs) {
     if (!authors.has(job.created_by)) authors.set(job.created_by, job.data.author?.trim() || '스터디 멤버');
   }
-  const activeAuthorId = selected?.created_by ?? (authors.has(authorId) ? authorId : currentUserId);
+  const activeAuthorId = selected?.created_by ?? (authorId && authors.has(authorId) ? authorId : currentUserId);
   const search = query.trim().toLowerCase();
   const positions = new Map(order.map((id, index) => [id, index]));
   const ordered = [...jobs].reverse().sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1));
@@ -207,11 +208,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
   const preparing = active && jobStatus(active).name === '준비 중';
-
-  function selectJob(job: Entry | null) {
-    setAuthorId(activeAuthorId);
-    onSelect(job);
-  }
 
   function moveJob(id: string, targetId: string, after: boolean) {
     const visibleIds = visible.map(job => job.id);
@@ -258,12 +254,12 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
         <div className="search"><Search size={16} aria-hidden="true" />
           <input aria-label="검색" placeholder="회사명이나 공고 검색" value={query} onChange={event => {
             setQuery(event.target.value);
-            selectJob(null);
+            onSelect(null);
           }} />
         </div>
         <select aria-label="필터" value={filter} onChange={event => {
           setFilter(event.target.value);
-          selectJob(null);
+          onSelect(null);
         }}>
           <option>전체</option>{jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
         </select>
@@ -287,7 +283,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
             moveJob(draggedId, job.id, findDropTarget(event, job.id).after);
             endDrag();
           }}>
-          <JobOrderMenu trigger={<button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => selectJob(job)}>
+          <JobOrderMenu trigger={<button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => onSelect(job)}>
               <span className={styles.identity}>
                 <JobCompanyIcon job={job} />
                 <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
@@ -304,7 +300,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
     <div className={styles.detailPane}>
       {active ? <div className={styles.workbench}>
         <section className={`panel ${styles.jobSidebar}`} aria-label="공고 상세">
-          <button type="button" className={`text-button ${styles.back}`} onClick={() => selectJob(null)}>
+          <button type="button" className={`text-button ${styles.back}`} onClick={() => onSelect(null)}>
             <ArrowLeft size={16} aria-hidden="true" />공고 목록
           </button>
           <div className={styles.detailHeader}>
@@ -351,12 +347,11 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
 
   return <Tabs.Root value={activeAuthorId} onValueChange={id => {
     if (typeof id !== 'string' || id === activeAuthorId) return;
-    setAuthorId(id);
     setQuery('');
     setFilter('전체');
     setMoveAnnouncement('');
     endDrag();
-    onSelect(null);
+    onSelectAuthor(id);
   }}>
     <Tabs.List className={styles.authorTabs} aria-label="공고 작성자" activateOnFocus>
       {[...authors].map(([id, name]) => <Tabs.Tab key={id} className={styles.authorTab} value={id}>

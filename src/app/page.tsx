@@ -23,13 +23,14 @@ import { relatedDocumentIds } from '@/lib/job';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
-import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentRootId, safeUrl, untitledDocumentTitle } from '@/lib/model';
+import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentRootId, documentVersion, safeUrl, untitledDocumentTitle } from '@/lib/model';
 const DocumentEditor = dynamic(() => import('@/components/document-editor'), {
   ssr: false,
   loading: () => <section className="panel editor" role="status">편집기를 불러오는 중이에요…</section>,
 });
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
+type ViewParams = Partial<Record<'page' | 'item' | 'plan' | 'month' | 'room' | 'author' | 'space', string | null>>;
 type Modal = Exclude<Kind, 'document'> | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
@@ -74,11 +75,49 @@ const agentTemplates = [
   { title: '기술 면접 질문', text: '주니어 클라우드 엔지니어 면접 질문 5개를 내줘.', Icon: BriefcaseBusiness },
 ];
 export default function Home(){
- const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
+ const [items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[mobile,setMobile]=useState(false);
+ const [search, setSearch] = useState('');
+ const [loadedSpace, setLoadedSpace] = useState<string>();
  const [documentDraft, setDocumentDraft] = useState<{ entry: Entry; key: number }>();
- const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
  const [uploadOpen, setUploadOpen] = useState(false);
  const [signingOut, setSigningOut] = useState(false);
+ const params = new URLSearchParams(search);
+ const currentPage = nav.find(([id]) => id === params.get('page')) ?? nav[0];
+ const page = currentPage[0];
+ const activeItemId = params.get('item');
+ const spaceId = params.get('space');
+ const workspace = workspaces.find(space => space.id === spaceId) ?? workspaces[0] ?? null;
+ const planView = params.get('plan') === 'scrum' ? 'scrum' : 'board';
+ const chatRoom = params.get('room') || LOUNGE;
+ const monthParam = params.get('month');
+ const month = monthParam && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(monthParam) ? new Date(monthParam + '-01T00:00:00') : new Date();
+ const updateView = useCallback((changes: ViewParams, replace = false) => {
+   const url = new URL(window.location.href);
+   for (const [key, value] of Object.entries(changes)) {
+     if (value) url.searchParams.set(key, value);
+     else url.searchParams.delete(key);
+   }
+   if (url.search === window.location.search) return;
+   if (replace) window.history.replaceState(null, '', url);
+   else window.history.pushState(null, '', url);
+   setSearch(url.search);
+ }, []);
+ useEffect(() => {
+   setSearch(window.location.search);
+   function restoreView() {
+     setSearch(window.location.search);
+     setSelected(null);
+     setModal(null);
+     setQuery('');
+     setFilter('전체');
+     setMobile(false);
+   }
+   window.addEventListener('popstate', restoreView);
+   return () => window.removeEventListener('popstate', restoreView);
+ }, []);
+ function setPlanView(view: 'board' | 'scrum') { updateView({ plan: view === 'scrum' ? view : null }); }
+ function setChatRoom(room: string) { updateView({ room: room === LOUNGE ? null : room }); }
+ function setMonth(date: Date) { updateView({ month: dateKey(date).slice(0, 7) }); }
  const modalBusy = busy || signingOut;
  const { profiles, refreshProfiles } = useWorkspaceProfiles(workspace?.id, page);
  const currentName = displayName(user);
@@ -102,31 +141,33 @@ export default function Home(){
      const { data, error } = await supabase.from('entries').select('*').eq('workspace_id', wid)
        .order('created_at', { ascending: true }).order('id').range(rows.length, rows.length + size - 1);
      if (request !== loadRequest.current) return;
-     if (error) { setNotice(error.message); return; }
+     if (error) { setNotice(error.message); setLoadedSpace(wid); return; }
      rows.push(...data);
      if (data.length < size) break;
    }
    setItems(arrivedWhileLoading.current.reduce(upsert, rows));
+   setLoadedSpace(wid);
  }, []);
  const addItem = useCallback((entry: Entry) => {
    arrivedWhileLoading.current.push(entry);
    setItems(prev => upsert(prev, entry));
  }, []);
- const loadSpaces=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from('workspaces').select('*');if(error){setNotice('DB 설정을 확인해 주세요: '+error.message);return;}setWorkspaces(data??[]);setWorkspace(prev=>data?.find(w=>w.id===prev?.id)??data?.[0]??null);},[]);
- useEffect(()=>{if(!supabase){try{const raw=localStorage.getItem('moa-demo-v1');setItems(raw?JSON.parse(raw):demoEntries());}catch{setItems(demoEntries());}setReady(true);return;}supabase.auth.getSession().then(({data})=>{setUser(data.session?.user??null);setReady(true);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user??null);if(!session){setItems([]);setWorkspace(null);}});return()=>subscription.unsubscribe();},[]);
+ const loadSpaces=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from('workspaces').select('*');if(error){setNotice('DB 설정을 확인해 주세요: '+error.message);return;}setWorkspaces(data??[]);},[]);
+ useEffect(()=>{if(!supabase){try{const raw=localStorage.getItem('moa-demo-v1');setItems(raw?JSON.parse(raw):demoEntries());}catch{setItems(demoEntries());}setLoadedSpace('demo');setReady(true);return;}supabase.auth.getSession().then(({data})=>{setUser(data.session?.user??null);setReady(true);});const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user??null);if(!session){setItems([]);setWorkspaces([]);setLoadedSpace(undefined);}});return()=>subscription.unsubscribe();},[]);
  useEffect(()=>{if(demo&&ready)localStorage.setItem('moa-demo-v1',JSON.stringify(items));},[items,demo,ready]);
  useEffect(()=>{if(user)void loadSpaces();},[user,loadSpaces]);
- const [chatRoom, setChatRoom] = useState(LOUNGE);
  const [incoming, setIncoming] = useState<Entry | null>(null);
  const pageVisible = usePageVisible();
- const deletedRooms = useMemo(() => new Set(items.filter(isDeletedRoom).map(entry => entry.id)), [items]);
- const messages = useMemo(() => items.filter(entry => isMessage(entry) && !deletedRooms.has(roomOf(entry)) && entry.workspace_id === (workspace?.id ?? 'demo')), [items, deletedRooms, workspace?.id]);
+ const scope = workspace?.id ?? 'demo';
+ const workspaceItems = useMemo(() => items.filter(entry => entry.workspace_id === scope), [items, scope]);
+ const deletedRooms = useMemo(() => new Set(workspaceItems.filter(isDeletedRoom).map(entry => entry.id)), [workspaceItems]);
+ const messages = useMemo(() => workspaceItems.filter(entry => isMessage(entry) && !deletedRooms.has(roomOf(entry))), [workspaceItems, deletedRooms]);
  const rooms = useMemo(() => [
    { id: LOUNGE, name: '스터디 라운지', mine: false },
-   ...items.filter(entry => isRoom(entry) && !isDeletedRoom(entry) && entry.workspace_id === (workspace?.id ?? 'demo')).map(entry => ({ id: entry.id, name: entry.title, mine: entry.created_by === (user?.id ?? 'demo') })),
- ], [items, workspace?.id, user?.id]);
+   ...workspaceItems.filter(entry => isRoom(entry) && !isDeletedRoom(entry)).map(entry => ({ id: entry.id, name: entry.title, mine: entry.created_by === (user?.id ?? 'demo') })),
+ ], [workspaceItems, user?.id]);
  const activeRoom = rooms.find(room => room.id === chatRoom) ?? rooms[0];
- const openRoom = page === 'chat' && pageVisible ? activeRoom.id : null;
+ const openRoom = page === 'chat' && pageVisible && (activeRoom.id === chatRoom || loadedSpace === scope) ? activeRoom.id : null;
  const unread = useUnread(messages, user?.id ?? (supabase ? undefined : 'demo'), workspace?.id ?? (supabase ? undefined : 'demo'), openRoom);
  const unreadTotal = Array.from(unread.values()).reduce((sum, count) => sum + count, 0);
  const [live, setLive] = useState(false);
@@ -142,13 +183,13 @@ export default function Home(){
    };
  });
  useEffect(() => { setIncoming(current => current && roomOf(current) === openRoom ? null : current); }, [openRoom]);
- useEffect(() => { setChatRoom(LOUNGE); setIncoming(null); }, [workspace?.id]);
+ useEffect(() => { setIncoming(null); }, [workspace?.id]);
  useEffect(() => {
    if (incoming && deletedRooms.has(roomOf(incoming))) setIncoming(null);
    if (!deletedRooms.has(chatRoom)) return;
-   setChatRoom(LOUNGE);
+   updateView({ room: null }, true);
    if (page === 'chat') setNotice('채팅방이 삭제되어 스터디 라운지로 이동했어요.');
- }, [deletedRooms, incoming, chatRoom, page]);
+ }, [deletedRooms, incoming, chatRoom, page, updateView]);
  const workspaceId = workspace?.id;
  useEffect(() => {
    const client = supabase;
@@ -168,17 +209,17 @@ export default function Home(){
        // Catch up on anything sent while the connection was down.
        if (status === 'SUBSCRIBED') void load(workspaceId);
      });
-   return () => { active = false; setLive(false); void client.removeChannel(channel); };
+   return () => { active = false; loadRequest.current++; setLive(false); void client.removeChannel(channel); };
  }, [workspaceId, load, addItem]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),7000);return()=>clearTimeout(t);},[notice]);
- async function add(kind: Kind, title: string, data: Record<string, string>, id: string = uid()) {
-   const draft = { id, workspace_id: workspace?.id ?? 'demo', kind, title, data, created_by: user?.id ?? 'demo' };
+ async function add(kind: Kind, title: string, data: Record<string, string>, id: string = uid(), wid = workspace?.id) {
+   const draft = { id, workspace_id: wid ?? 'demo', kind, title, data, created_by: user?.id ?? 'demo' };
    if (!supabase) {
      const entry: Entry = { ...draft, created_at: new Date().toISOString() };
-     setItems(prev => [...prev, entry]);
+     setItems(prev => prev.some(existing => existing.id === id) ? prev : [...prev, entry]);
      return entry;
    }
-   if (!workspace) throw Error('먼저 스터디를 만들어 주세요.');
+   if (!wid) throw Error('먼저 스터디를 만들어 주세요.');
    // The database sets created_at, so order does not depend on each member's clock.
    const { data: entry, error } = await supabase.from('entries').insert(draft).select().single<Entry>();
    if (error) throw error;
@@ -216,21 +257,30 @@ export default function Home(){
        ? error.message : '수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');
    }
  }
- const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
- const jobs = of('job').filter(job => job.workspace_id === (workspace?.id ?? 'demo')), tasks = of('task');
+ const of=(kind:Kind)=>workspaceItems.filter(e=>e.kind===kind);
+ const jobs = of('job'), tasks = of('task');
  const events = [...of('event'), ...jobs.filter(job => job.data.deadline).map(job => ({
    ...job, data: { ...job.data, date: job.data.deadline, time: job.data.deadlineTime ?? '', category: '공고 마감' },
  }))];
  const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
    .sort((a, b) => a.data.date.localeCompare(b.data.date));
- const documentVersions = of('document').filter(entry => entry.workspace_id === (workspace?.id ?? 'demo'));
+ const documentVersions = of('document');
  const latestDocuments = new Map<string, Entry>();
  for (const entry of documentVersions) {
    const rootId = documentRootId(entry);
    const previous = latestDocuments.get(rootId);
-   if (!previous || (Number(entry.data.version) || 1) >= (Number(previous.data.version) || 1)) latestDocuments.set(rootId, entry);
+   if (!previous || documentVersion(entry) >= documentVersion(previous)) latestDocuments.set(rootId, entry);
  }
  const docs = Array.from(latestDocuments.values());
+ const activeDocument = page === 'documents' && activeItemId ? latestDocuments.get(activeItemId) : undefined;
+ const openingDocument = page === 'documents' && !!activeItemId && loadedSpace !== scope;
+ useEffect(() => {
+   setDocumentDraft(previous => {
+     if (!activeDocument) return undefined;
+     if (previous && documentRootId(previous.entry) === documentRootId(activeDocument)) return previous;
+     return { entry: activeDocument, key: (previous?.key ?? 0) + 1 };
+   });
+ }, [activeDocument]);
 
  function open(kind: Kind) {
    if (kind === 'document') { void createDocument(); return; }
@@ -352,16 +402,16 @@ export default function Home(){
        data.color = scheduleCategoryTones[category];
      }
      if (subjectLabels[kind]) data.subject = resourceCategory(data.subject);
-     if (kind === 'scrum') setPlanView('scrum');
+     if (kind === 'scrum') updateView({ plan: 'scrum' }, page !== 'plan');
      if (original) {
        const saved = await saveEntryChanges(original, {
          title, data: kind === 'scrum' ? editedScrumData(original.data, data) : { ...original.data, ...data },
        });
-       setSelected(kind === 'event' || kind === 'job' ? saved : null);
+       setSelected(kind === 'event' ? saved : null);
        setModal(kind === 'event' ? 'event' : null);
      } else {
        const saved = await add(kind, title, data);
-       if (kind === 'job' && page === 'jobs') setSelected(saved);
+       if (kind === 'job' && page === 'jobs') selectJob(saved);
      }
      if (kind === 'event' && page === 'calendar' && original?.data.date !== data.date) {
        const [year, monthNumber, day] = data.date.split('-').map(Number);
@@ -392,7 +442,6 @@ export default function Home(){
      if (error) throw new Error(error.message);
      if (typeof data !== 'string') throw new Error('새 초대 코드를 확인하지 못했어요.');
      const updated = { ...workspace, invite_code: data };
-     setWorkspace(current => current?.id === updated.id ? updated : current);
      setWorkspaces(current => current.map(space => space.id === updated.id ? updated : space));
      say('새 초대 코드를 만들었어요.');
    } catch (error) {
@@ -516,33 +565,39 @@ export default function Home(){
      setBusy(false);
    }
  }
- async function saveDoc(draft: DocumentDraft) {
-   if (selected?.kind !== 'document' || busy) return;
-   setBusy(true);
+ async function saveDoc(document: Entry, draft: DocumentDraft) {
+   const root = documentRootId(document);
+   const data = {
+     ...document.data,
+     content: draft.content,
+     blocks: draft.blocks,
+     subject: draft.subject,
+     parent: root,
+     version: String(draft.version),
+     untitled: draft.title ? '' : 'true',
+   };
+   if (new TextEncoder().encode(JSON.stringify(data)).length > 190_000) {
+     throw Error('문서가 너무 길어요. 내용을 줄이면 자동으로 저장돼요.');
+   }
    try {
-     const root = documentRootId(selected);
-     const versions = documentVersions.filter(entry => documentRootId(entry) === root);
-     const version = Math.max(1, ...versions.map(entry => Number(entry.data.version) || 1)) + 1;
-     const data = {
-       ...selected.data,
-       content: draft.content,
-       blocks: draft.blocks,
-       subject: draft.subject,
-       parent: root,
-       version: String(version),
-       untitled: draft.title ? '' : 'true',
-     };
-     if (new TextEncoder().encode(JSON.stringify(data)).length > 190_000) {
-       say('문서가 너무 길어요. 내용을 줄이거나 다른 문서로 나눠 주세요.');
-       return;
+     const saved = await add('document', draft.title || untitledDocumentTitle, data, draft.id, document.workspace_id);
+     if (!supabase) {
+       const stored: Entry[] = JSON.parse(localStorage.getItem('moa-demo-v1') ?? 'null') ?? items;
+       if (!stored.some(entry => entry.id === saved.id)) {
+         localStorage.setItem('moa-demo-v1', JSON.stringify(upsert(stored, saved)));
+       }
      }
-     const entry = await add('document', draft.title || untitledDocumentTitle, data);
-     setSelected(entry);
-     say(`v${version}으로 저장했어요.`);
-   } catch {
-     say('문서를 저장하지 못했어요.');
-   } finally {
-     setBusy(false);
+   } catch (error) {
+     // A draft may already have reached Supabase when the previous page was closed.
+     if (supabase && typeof error === 'object' && error && 'code' in error && error.code === '23505') {
+       const { data: saved } = await supabase.from('entries').select('*').eq('id', draft.id)
+         .eq('workspace_id', document.workspace_id).eq('kind', 'document').maybeSingle<Entry>();
+       if (saved && documentRootId(saved) === root) {
+         addItem(saved);
+         return;
+       }
+     }
+     throw Error('자동 저장하지 못했어요.');
    }
  }
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
@@ -551,9 +606,9 @@ export default function Home(){
  }
 
  function docOpen(entry: Entry) {
-   setSelected(entry);
+   if (page !== 'documents') navigate('documents');
+   navigate('documents', { item: documentRootId(entry) });
    loadDocDraft(entry);
-   setHistory(false);
    window.scrollTo({ top: 0 });
  }
  function authorName(entry: Entry) {
@@ -587,9 +642,8 @@ export default function Home(){
    <button className="button" disabled={busy || demo}>새 버전 업로드</button>
    {demo && <small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}
  </form>;
-  const currentPage = nav.find(([id]) => id === page)!;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
-  const activeDocument = page === 'documents' && selected?.kind === 'document' ? selected : null;
+  const readyDocument = activeDocument && documentDraft && documentRootId(documentDraft.entry) === activeItemId ? documentDraft : undefined;
   const documentPageName = activeDocument?.data.untitled === 'true' ? '새 문서' : activeDocument?.title;
   const members = Array.from(profiles ?? [])
     .filter(([id]) => id !== user?.id)
@@ -607,12 +661,12 @@ export default function Home(){
   const selectedEventAuthors = selected?.kind === 'event' ? scheduleAuthorNames(selected) : undefined;
   const jobOrderKey = `moa-job-order:${user?.id ?? 'demo'}:${workspace?.id ?? 'demo'}`;
   const action = pageActions[page];
-  const libraryItems = items.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
+  const libraryItems = workspaceItems.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
   const actionButton = action && <button className="button" onClick={() => open(action.kind)} disabled={busy && action.kind === 'document'}>
     <Plus size={17} aria-hidden="true" />{action.label}
   </button>;
   const visibleDocs = docs.filter(entry => matchesLibrarySearch(entry, filter));
-  const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
+  const recent = workspaceItems.filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
   const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
   const firstDay = dateKey(monthFirst);
@@ -622,23 +676,30 @@ export default function Home(){
   const monthEvents = events.filter(event => event.data.date && event.data.date <= lastDay && scheduleEndDate(event) >= firstDay)
     .sort((a, b) => (a.data.date + (a.data.time ?? '')).localeCompare(b.data.date + (b.data.time ?? '')));
 
-  function navigate(next: Page) {
+  function navigate(next: Page, params: Omit<ViewParams, 'page' | 'space'> = {}) {
     if (next !== page) {
       setQuery('');
       setFilter('전체');
     }
     if (next !== page || next === 'documents') {
       setSelected(null);
-      setHistory(false);
     }
-    setPage(next);
+    updateView({
+      page: next === 'home' ? null : next,
+      space: workspace?.id ?? null,
+      item: next !== page || next === 'documents' ? null : activeItemId,
+      ...params,
+    });
     setMobile(false);
+  }
+
+  function selectJob(job: Entry | null) {
+    updateView({ item: job?.id ?? null, author: job?.created_by ?? params.get('author') });
   }
 
   function showEvent(event: Entry, edit = false) {
     if (event.kind === 'job') {
-      navigate('jobs');
-      setSelected(jobs.find(job => job.id === event.id) ?? null);
+      navigate('jobs', { item: event.id, author: event.created_by });
     } else {
       setSelected(event);
       setModal(edit && canEditEvent(event) ? 'event-edit' : 'event');
@@ -647,13 +708,10 @@ export default function Home(){
 
   function openEntry(entry: Entry) {
     if (entry.kind === 'job' || entry.kind === 'event') showEvent(entry);
-    else if (entry.kind === 'document') { navigate('documents'); docOpen(entry); }
-    else {
-      if (entry.kind === 'scrum') setPlanView('scrum');
-      if (entry.kind === 'task') setPlanView('board');
-      if (entry.kind === 'message') setChatRoom(roomOf(entry));
-      navigate(activityPages[entry.kind] ?? 'home');
-    }
+    else if (entry.kind === 'document') docOpen(entry);
+    else if (entry.kind === 'scrum' || entry.kind === 'task') navigate('plan', { plan: entry.kind === 'scrum' ? 'scrum' : null });
+    else if (entry.kind === 'message') navigate('chat', { room: roomOf(entry) });
+    else navigate(activityPages[entry.kind] ?? 'home');
   }
 
   if (!ready) return <div className="loading"><Clover />스터디 공간을 불러오고 있어요…</div>;
@@ -777,7 +835,7 @@ export default function Home(){
       </section>}
       <main className="content">
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('connection')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
-        {page !== 'home' && !activeDocument && <div className="page-heading">
+        {page !== 'home' && !activeDocument && !openingDocument && <div className="page-heading">
           <div><h1>{currentPage[1]}</h1><p>{pageDescriptions[page]}</p></div>
           {page === 'resources' ? <div className="page-heading-actions">
             <button type="button" className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}>
@@ -791,12 +849,12 @@ export default function Home(){
           today={today} me={{ id: user?.id ?? 'demo', name: currentName }} profiles={profiles}
           tasks={tasks} scrums={of('scrum')} upcoming={upcoming} recent={recent} kindLabels={labels}
           onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')} onOpenJobs={() => navigate('jobs')}
-          onOpenPlan={view => { setPlanView(view); navigate('plan'); }}
+          onOpenPlan={view => navigate('plan', { plan: view === 'scrum' ? view : null })}
           onToggleTask={task => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}
           onSaveScrum={async (entry, data) => { if (ownsEntry(entry)) await update(entry, data); }}
         />}
 
-        {(page === 'resources' || (page === 'documents' && !activeDocument)) &&
+        {(page === 'resources' || (page === 'documents' && !activeDocument && !openingDocument)) &&
           <div className="toolbar category-toolbar">
             <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
             {page === 'documents' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -805,10 +863,10 @@ export default function Home(){
           </div>}
 
         {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} members={members} currentUserId={user?.id ?? 'demo'}
-          selectedId={selected?.id} today={today} files={of('attachment')} documents={docs}
+          selectedId={activeItemId ?? undefined} authorId={params.get('author') ?? undefined} today={today} files={of('attachment')} documents={docs}
           orderKey={jobOrderKey} demo={demo} busy={busy}
-          onSelect={setSelected} canEdit={ownsEntry}
-          onEdit={job => { if (ownsEntry(job)) { setSelected(job); setModal('job-edit'); } }}
+          onSelect={selectJob} onSelectAuthor={author => updateView({ author, item: null })} canEdit={ownsEntry}
+          onEdit={job => { if (ownsEntry(job)) { selectJob(job); setSelected(job); setModal('job-edit'); } }}
           onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
           onOpenDocument={openEntry} onChangeDocumentLink={changeDocumentLink}
           onUpload={(job, category, file) => void upload(file, job.id, category)} onDownload={file => void download(file)} />}
@@ -921,19 +979,11 @@ export default function Home(){
             onMove={(link, category) => void update(link, { ...link.data, subject: category })} />
         </>}
 
-        {page === 'documents' && (activeDocument && documentDraft ? <div className="document-layout">
-          <DocumentEditor key={documentDraft.key} source={documentDraft.entry} version={activeDocument.data.version || '1'}
-            workspaceId={workspace?.id} userId={user?.id} busy={busy} history={history} onBack={() => navigate('documents')}
-            onToggleHistory={() => setHistory(open => !open)} onSave={draft => void saveDoc(draft)} onNotice={say} />
-          {history && <aside className="panel history-panel"><div className="panel-head"><h3>버전 기록</h3></div>
-            {documentVersions.filter(entry => documentRootId(entry) === documentRootId(activeDocument)).reverse().map(entry =>
-              <button className="history-item" key={entry.id} onClick={() => {
-                loadDocDraft(entry);
-                say(`v${entry.data.version}을 불러왔어요. 저장하면 새 버전이 됩니다.`);
-              }}><span className="pill">v{entry.data.version}</span>{new Date(entry.created_at).toLocaleString('ko-KR')}</button>
-            )}
-          </aside>}
-        </div> : <section aria-label="스터디 문서">
+        {page === 'documents' && (activeDocument && readyDocument ?
+          <DocumentEditor key={readyDocument.key} source={readyDocument.entry} latestVersion={documentVersion(activeDocument)}
+            workspaceId={workspace?.id} userId={user?.id} busy={busy}
+            onSave={draft => saveDoc(activeDocument, draft)} onNotice={say} />
+          : activeDocument || openingDocument ? <div role="status">문서를 불러오는 중이에요…</div> : <section aria-label="스터디 문서">
           {visibleDocs.length ? <ul className="document-grid" role="list">
             {visibleDocs.slice().reverse().map(doc => <li key={documentRootId(doc)}>
               <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
@@ -994,7 +1044,8 @@ export default function Home(){
        <label>현재 스터디<select value={workspace?.id} onChange={event => {
          const next = workspaces.find(space => space.id === event.target.value);
          if (next) {
-           setWorkspace(next);
+           updateView({ space: next.id, item: null, room: null, author: null });
+           setSelected(null);
            setModal(null);
          }
        }} disabled={modalBusy}>

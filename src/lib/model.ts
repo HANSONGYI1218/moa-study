@@ -3,6 +3,7 @@ export type Entry = {id:string; workspace_id:string; kind:Kind; title:string; da
 export const attachmentAccept = '.pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx';
 export const untitledDocumentTitle = '제목 없는 문서';
 export const documentRootId = (entry: Entry) => entry.data.parent || entry.id;
+export const documentVersion = (entry: Entry) => Number(entry.data.version) || 1;
 export const uid = () => crypto.randomUUID();
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const daysUntil = (date:string, today:string) => Math.round((Date.parse(date)-Date.parse(today))/86400000);

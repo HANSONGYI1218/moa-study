@@ -72,6 +72,7 @@
 
 .detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
 .detailHeader h2 { grid-column: 1 / -1; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.sourceLink { grid-column: 1 / -1; justify-self: start; }
 .detailCompany { align-items: center; }
 .detailHeader .editJob { min-height: 27px; gap: 4px; padding: 4px 7px; font-size: 11px; }
 .back { display: none; }
@@ -173,13 +174,30 @@
 .emptyDetail { display: flex; align-items: flex-start; gap: 12px; min-height: 118px; }
 .emptyDetail p { margin-top: 3px; color: var(--muted); }
 
-.previewPane { display: grid; gap: 12px; padding: 13px; }
-.previewHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.previewHeading h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
-.previewHeading h3 svg { color: var(--accent-ink); }
-.previewHeading small { display: block; margin-top: 2px; overflow-wrap: anywhere; }
-.previewFrame { display: block; width: 100%; height: clamp(360px, 66dvh, 790px); border: 1px solid var(--border); border-radius: 8px; background: white; }
-.previewEmpty { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 10px 2px; }
+.relatedPane { padding: 15px; }
+.relatedPane h3 svg, .relatedIcon { color: var(--accent-ink); }
+.documentPicker { display: grid; gap: 8px; margin-bottom: 12px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+.documentPicker :global(.search) { flex-basis: auto; }
+.documentPicker .relatedList { max-height: 270px; overflow: auto; }
+.relatedList { margin: 0; padding: 0; list-style: none; }
+.relatedList li { display: flex; align-items: center; gap: 4px; }
+.relatedList li + li { border-top: 1px solid var(--border); }
+.relatedDocument {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 7px;
+  border-radius: 6px;
+  text-align: left;
+}
+.relatedDocument:hover { background: var(--accent-soft); }
+.relatedDocument > span:not(:global(.sr-only)) { flex: 1; min-width: 0; }
+.relatedDocument :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.relatedDocument > svg { flex: 0 0 auto; }
+.relatedEmpty { color: var(--muted); font-size: 13px; padding: 4px 0; }
+.relatedList .unlinkDocument { flex: 0 0 auto; color: var(--muted); }
 
 .linkField { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .linkField > span { display: flex; align-items: center; gap: 6px; }
@@ -194,7 +212,7 @@
   .back { display: inline-flex; margin-bottom: 10px; }
 }
 @media (max-width: 520px) {
-  .jobSidebar, .previewPane { padding: 13px; }
+  .jobSidebar, .relatedPane { padding: 13px; }
   .formRow { gap: 8px; }
 }
 @media (min-width: 901px) {
@@ -202,5 +220,5 @@
 }
 @container job-detail (min-width: 575px) {
   .workbench { grid-template-columns: clamp(218px, 36cqw, 306px) minmax(0, 1fr); }
-  .previewPane { position: sticky; top: 12px; }
+  .relatedPane { position: sticky; top: 12px; }
 }

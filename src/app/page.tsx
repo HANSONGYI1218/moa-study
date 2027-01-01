@@ -17,16 +17,17 @@ import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, us
 import ScheduleFields from '@/components/schedule-fields';
 import ScrumBody, { ScrumFields } from '@/components/scrum-fields';
 import { editedScrumData } from '@/lib/scrum';
+import { relatedDocumentIds } from '@/lib/job';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
-import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
+import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentRootId, safeUrl, untitledDocumentTitle } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
+type Modal = Exclude<Kind, 'document'> | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
-const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류' };
+const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', task: '분류' };
 const modalLabels: Partial<Record<Modal, string>> = {
   job: '공고 추가', 'job-edit': '공고 수정', 'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
   profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내',
@@ -179,23 +180,23 @@ export default function Home(){
    return entry;
  }
  async function saveEntryChanges(entry: Entry, changes: { data: Entry['data']; title?: string }) {
-   const isScrum = entry.kind === 'scrum';
-   const patch = isScrum ? { ...changes, data: { ...changes.data, scrumVersion: uid() } } : changes;
+   const versionKey = entry.kind === 'scrum' ? 'scrumVersion' : entry.kind === 'job' ? 'jobVersion' : undefined;
+   const patch = versionKey ? { ...changes, data: { ...changes.data, [versionKey]: uid() } } : changes;
    if (!supabase) {
      const saved = { ...entry, ...patch };
      addItem(saved);
      return saved;
    }
    const request = supabase.from('entries').update(patch).eq('id', entry.id).eq('workspace_id', entry.workspace_id);
-   if (isScrum) {
-     const version = entry.data.scrumVersion;
-     if (version) request.eq('data->>scrumVersion', version);
-     else request.is('data->>scrumVersion', null);
+   if (versionKey) {
+     const version = entry.data[versionKey];
+     if (version) request.eq(`data->>${versionKey}`, version);
+     else request.is(`data->>${versionKey}`, null);
    }
    const { data: saved, error } = await request.select().single<Entry>();
-   if (isScrum && error?.code === 'PGRST116') {
+   if (versionKey && error?.code === 'PGRST116') {
      if (workspace?.id === entry.workspace_id) await load(entry.workspace_id);
-     throw Error('스크럼이 변경됐어요. 항목을 다시 확인해 주세요.');
+     throw Error(entry.kind === 'job' ? '공고가 변경됐어요. 다시 확인해 주세요.' : '스크럼이 변경됐어요. 항목을 다시 확인해 주세요.');
    }
    if (error) throw error;
    addItem(saved);
@@ -205,7 +206,7 @@ export default function Home(){
    try {
      await saveEntryChanges(entry, { data });
    } catch (error) {
-     say(entry.kind === 'scrum' && error instanceof Error
+     say((entry.kind === 'scrum' || entry.kind === 'job') && error instanceof Error
        ? error.message : '수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');
    }
  }
@@ -216,8 +217,17 @@ export default function Home(){
  }))];
  const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
    .sort((a, b) => a.data.date.localeCompare(b.data.date));
- const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
+ const documentVersions = of('document').filter(entry => entry.workspace_id === (workspace?.id ?? 'demo'));
+ const latestDocuments = new Map<string, Entry>();
+ for (const entry of documentVersions) {
+   const rootId = documentRootId(entry);
+   const previous = latestDocuments.get(rootId);
+   if (!previous || (Number(entry.data.version) || 1) >= (Number(previous.data.version) || 1)) latestDocuments.set(rootId, entry);
+ }
+ const docs = Array.from(latestDocuments.values());
+
  function open(kind: Kind) {
+   if (kind === 'document') { void createDocument(); return; }
    if (kind !== 'job' || page !== 'jobs') setSelected(null);
    setModal(kind);
  }
@@ -227,6 +237,29 @@ export default function Home(){
  }
  function canEditEvent(entry: Entry) {
    return entry.kind === 'event' && ownsEntry(entry);
+ }
+ async function changeDocumentLink(job: Entry, rootId: string, linked: boolean) {
+   const current = jobs.find(entry => entry.id === job.id);
+   if (busy || !current || !ownsEntry(current)) return false;
+   if (linked && !latestDocuments.has(rootId)) {
+     say('연결할 문서를 다시 선택해 주세요.');
+     return false;
+   }
+   const ids = new Set(relatedDocumentIds(current));
+   if (ids.has(rootId) === linked) return true;
+   if (linked) ids.add(rootId);
+   else ids.delete(rootId);
+   setBusy(true);
+   try {
+     await saveEntryChanges(current, { data: { ...current.data, documentIds: JSON.stringify([...ids]) } });
+     say(linked ? '공고에 문서를 연결했어요.' : '문서 연결을 해제했어요.');
+     return true;
+   } catch (error) {
+     say(error instanceof Error ? error.message : '문서 연결을 변경하지 못했어요.');
+     return false;
+   } finally {
+     setBusy(false);
+   }
  }
  function openScrumAction(entry: Entry, action: 'scrum-edit' | 'scrum-delete') {
    if (entry.kind !== 'scrum' || !ownsEntry(entry)) return;
@@ -275,11 +308,10 @@ export default function Home(){
      if (editingScrum && original?.data.scrumVersion !== editingScrum.data.scrumVersion) {
        throw Error('스크럼이 변경됐어요. 수정 창을 다시 열어 주세요.');
      }
-     if (!original && kind !== 'document') data.author = user ? currentName : '나';
+     if (!original) data.author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (kind === 'job') {
        if (data.companySite && !safeUrl(data.companySite)) throw Error('회사 홈페이지에 http 또는 https 주소를 입력해 주세요.');
-       if (data.previewUrl && !safeUrl(data.previewUrl)) throw Error('미리보기 주소에 http 또는 https 주소를 입력해 주세요.');
        const time = normalizeScheduleTime(data.deadlineTime);
        if (data.deadlineTime && !time) throw Error('마감시간을 23:59처럼 입력해 주세요.');
        if (time && !data.deadline) throw Error('마감시간과 함께 마감일을 입력해 주세요.');
@@ -321,9 +353,6 @@ export default function Home(){
        });
        setSelected(kind === 'event' || kind === 'job' ? saved : null);
        setModal(kind === 'event' ? 'event' : null);
-     } else if (kind === 'document') {
-       const id = uid();
-       await add('document', title, { ...data, parent: id, version: '1' }, id);
      } else {
        const saved = await add(kind, title, data);
        if (kind === 'job' && page === 'jobs') setSelected(saved);
@@ -466,19 +495,36 @@ export default function Home(){
      return '채팅방을 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
    }
  }
- async function saveDoc() {
-   if (!selected || !docTitle.trim() || busy) return;
+ async function createDocument() {
+   if (busy) return;
    setBusy(true);
    try {
-     const root = selected.data.parent || selected.id;
-     const versions = of('document').filter(entry => (entry.data.parent || entry.id) === root);
+     const id = uid();
+     const entry = await add('document', untitledDocumentTitle, {
+       parent: id, version: '1', content: '', subject: '기타', untitled: 'true',
+     }, id);
+     openEntry(entry);
+   } catch {
+     say('새 문서를 만들지 못했어요.');
+   } finally {
+     setBusy(false);
+   }
+ }
+ async function saveDoc() {
+   if (selected?.kind !== 'document' || busy) return;
+   setBusy(true);
+   try {
+     const root = documentRootId(selected);
+     const versions = documentVersions.filter(entry => documentRootId(entry) === root);
      const version = Math.max(1, ...versions.map(entry => Number(entry.data.version) || 1)) + 1;
-     const entry = await add('document', docTitle.trim(), {
+     const title = docTitle.trim();
+     const entry = await add('document', title || untitledDocumentTitle, {
        ...selected.data,
        content: docText,
        subject: docCategory,
        parent: root,
        version: String(version),
+       untitled: title ? '' : 'true',
      });
      setSelected(entry);
      say(`v${version}으로 저장했어요.`);
@@ -490,7 +536,7 @@ export default function Home(){
  }
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
  function loadDocDraft(entry: Entry) {
-   setDocTitle(entry.title);
+   setDocTitle(entry.data.untitled === 'true' ? '' : entry.title);
    setDocText(entry.data.content ?? '');
    setDocCategory(resourceCategory(entry.data.subject));
  }
@@ -550,7 +596,7 @@ export default function Home(){
   const jobOrderKey = `moa-job-order:${user?.id ?? 'demo'}:${workspace?.id ?? 'demo'}`;
   const action = pageActions[page];
   const libraryItems = items.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
-  const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
+  const actionButton = action && <button className="button" onClick={() => open(action.kind)} disabled={busy && action.kind === 'document'}>
     <Plus size={17} aria-hidden="true" />{action.label}
   </button>;
   const visibleDocs = docs.filter(entry => matchesLibrarySearch(entry, filter));
@@ -737,11 +783,12 @@ export default function Home(){
           </div>}
 
         {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} members={members} currentUserId={user?.id ?? 'demo'}
-          selectedId={selected?.id} today={today} files={of('attachment')}
+          selectedId={selected?.id} today={today} files={of('attachment')} documents={docs}
           orderKey={jobOrderKey} demo={demo} busy={busy}
           onSelect={setSelected} canEdit={ownsEntry}
           onEdit={job => { if (ownsEntry(job)) { setSelected(job); setModal('job-edit'); } }}
           onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
+          onOpenDocument={openEntry} onChangeDocumentLink={changeDocumentLink}
           onUpload={(job, category, file) => void upload(file, job.id, category)} onDownload={file => void download(file)} />}
 
         {page === 'plan' && <>
@@ -858,7 +905,8 @@ export default function Home(){
               <button className="text-button" onClick={() => { setSelected(null); setHistory(false); }}><ChevronLeft size={16} />문서 목록</button>
               <div className="editor-actions"><button className="button secondary compact" aria-expanded={history} onClick={() => setHistory(!history)}><History size={16} />버전 기록</button><button className="button compact" onClick={() => void saveDoc()} disabled={busy}>새 버전 저장</button></div>
             </div>
-            <input className="doc-title" aria-label="문서 제목" value={docTitle} onChange={event => setDocTitle(event.target.value)} maxLength={200} />
+            <input key={documentRootId(selected)} className="doc-title" aria-label="문서 제목" placeholder="제목 입력"
+              value={docTitle} onChange={event => setDocTitle(event.target.value)} autoFocus={selected.data.untitled === 'true'} maxLength={200} />
             <div className="editor-meta">
               <label>문서 구분<select value={docCategory}
                 onChange={event => setDocCategory(resourceCategory(event.target.value))} disabled={busy}>
@@ -869,7 +917,7 @@ export default function Home(){
             <textarea aria-label="문서 내용" value={docText} onChange={event => setDocText(event.target.value)} maxLength={100000} />
           </section>
           {history && <aside className="panel history-panel"><div className="panel-head"><h3>버전 기록</h3></div>
-            {of('document').filter(entry => (entry.data.parent || entry.id) === (selected.data.parent || selected.id)).slice().reverse().map(entry =>
+            {documentVersions.filter(entry => documentRootId(entry) === documentRootId(selected)).reverse().map(entry =>
               <button className="history-item" key={entry.id} onClick={() => {
                 loadDocDraft(entry);
                 say(`v${entry.data.version}을 불러왔어요. 저장하면 새 버전이 됩니다.`);
@@ -987,7 +1035,7 @@ export default function Home(){
        {(modal === 'event' || modal === 'event-edit') && <ScheduleFields initialDate={today} existingEvent={editingEvent}
          members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
        {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
-       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy} /> : <label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} defaultValue={editingEvent?.data.note} maxLength={modal==='document'?100000:5000}/></label>}
+       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy} /> : <label>메모<textarea name="note" defaultValue={editingEvent?.data.note} maxLength={5000}/></label>}
        <button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button>
      </form>}
    </section>

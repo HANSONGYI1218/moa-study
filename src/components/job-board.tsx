@@ -3,9 +3,9 @@
 import { useState, type DragEvent, type FormEventHandler, type ReactElement } from 'react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowDown, ArrowLeft, ArrowUp, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
-import JobLinkPreview from '@/components/job-link-preview';
+import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
 import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
 import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
@@ -102,9 +102,6 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
       <span><Link2 size={16} aria-hidden="true" />공고 링크</span>
       <input name="url" type="url" defaultValue={entry?.data.url} placeholder="https://" disabled={busy} />
     </label>
-    <label>미리보기 주소 (선택)
-      <input name="previewUrl" type="url" defaultValue={entry?.data.previewUrl} placeholder="같은 공고가 올라온 다른 주소" disabled={busy} />
-    </label>
     <div className={styles.formRow}>
       <label>회사명<input name="company" defaultValue={entry?.data.company} required maxLength={100} placeholder="회사 이름" disabled={busy} /></label>
       <label>회사 홈페이지 (선택)<input name="companySite" type="url" defaultValue={entry?.data.companySite} placeholder="https://" disabled={busy} /></label>
@@ -165,13 +162,15 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
   </section>;
 }
 
-export default function JobBoard({ jobs, members, currentUserId, selectedId, today, files, orderKey, demo, busy, onSelect, canEdit, onEdit, onStatusChange, onUpload, onDownload }: {
+export default function JobBoard({ jobs, members, currentUserId, selectedId, today, files, documents, orderKey, demo, busy,
+  onSelect, canEdit, onEdit, onStatusChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
   jobs: Entry[];
   members: Member[];
   currentUserId: string;
   selectedId?: string;
   today: string;
   files: Entry[];
+  documents: Entry[];
   orderKey: string;
   demo: boolean;
   busy: boolean;
@@ -181,6 +180,8 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   onStatusChange: (entry: Entry, status: string) => void;
   onUpload: (entry: Entry, category: JobAttachmentCategory, file: File) => void;
   onDownload: (entry: Entry) => void;
+  onOpenDocument: (document: Entry) => void;
+  onChangeDocumentLink: (job: Entry, rootId: string, linked: boolean) => Promise<boolean>;
 }) {
   const [authorId, setAuthorId] = useState(currentUserId);
   const [query, setQuery] = useState('');
@@ -203,7 +204,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
     && [job.title, ...Object.values(job.data)].join(' ').toLowerCase().includes(search));
   const active = selected ?? visible[0];
   const source = active ? safeUrl(active.data.url) : undefined;
-  const previewSource = active ? safeUrl(active.data.previewUrl) : undefined;
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
   const preparing = active && jobStatus(active).name === '준비 중';
@@ -316,6 +316,9 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
               <Pencil size={12} aria-hidden="true" />공고 수정
             </button>}
             <h2>{active.title}</h2>
+            {source && <a className={`text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
+              원문 열기<ArrowUpRight size={14} aria-hidden="true" />
+            </a>}
           </div>
           <section className={styles.detailSection} aria-label="공고 정보">
             <h3>정보</h3>
@@ -325,7 +328,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
                 {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
               </div>
               {editable ? <label className={preparing ? styles.preparingCard : undefined}>진행 상태
-                <select className={preparing ? styles.preparingSelect : undefined}
+                <select className={preparing ? styles.preparingSelect : undefined} disabled={busy}
                   value={jobStatus(active).name} onChange={event => onStatusChange(active, event.target.value)}>
                   {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
                 </select>
@@ -337,7 +340,8 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
           <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>
-        <JobLinkPreview key={`${active.id}:${previewSource ?? source ?? ''}`} job={active} source={source} previewSource={previewSource} />
+        <JobRelatedDocuments key={active.id} job={active} documents={documents} canEdit={!!editable}
+          busy={busy} onOpen={onOpenDocument} onChange={(rootId, linked) => onChangeDocumentLink(active, rootId, linked)} />
       </div> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{authorJobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고가 등록되면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>

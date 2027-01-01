@@ -521,7 +521,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .document-layout { display: flex; gap: 14px; align-items: flex-start; }
 .editor { flex: 1; min-width: 0; }
 .editor-actions { display: flex; gap: 7px; align-items: center; }
-.document-page { padding: 18px 17px 24px; border-radius: 10px; background: var(--surface); }
+.document-page { padding: 18px 17px 24px; }
 .document-page-content { --document-gutter: 54px; width: min(100%, 830px); margin: 32px auto 0; }
 .document-page-content > :is(.doc-title, .editor-meta) { margin-inline: var(--document-gutter); }
 .doc-title { display: block; width: calc(100% - 2 * var(--document-gutter)); font-size: clamp(26px, 3vw, 34px); font-weight: 700; border: 0; padding: 10px 0 14px; background: transparent; }
@@ -531,7 +531,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .editor-meta select { min-width: 96px; padding: 4px 7px; }
 .document-block-editor { margin-top: 20px; }
 .document-block-editor .bn-container {
-  --bn-colors-editor-background: var(--surface);
+  --bn-colors-editor-background: var(--bg);
   --bn-colors-editor-text: var(--ink);
   --bn-colors-border: var(--border);
   --bn-font-family: 'DM Sans', 'Noto Sans KR', system-ui, sans-serif;

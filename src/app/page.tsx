@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -9,6 +10,7 @@ import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import ResourceBoard from '@/components/resource-board';
+import type { DocumentDraft } from '@/components/document-editor';
 import JobBoard, { JobForm } from '@/components/job-board';
 import JobCompanyIcon from '@/components/job-company-icon';
 import HomeDashboard from '@/components/home-dashboard';
@@ -22,6 +24,10 @@ import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, schedul
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentRootId, safeUrl, untitledDocumentTitle } from '@/lib/model';
+const DocumentEditor = dynamic(() => import('@/components/document-editor'), {
+  ssr: false,
+  loading: () => <section className="panel editor" role="status">편집기를 불러오는 중이에요…</section>,
+});
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
 type Modal = Exclude<Kind, 'document'> | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
@@ -68,8 +74,8 @@ const agentTemplates = [
   { title: '기술 면접 질문', text: '주니어 클라우드 엔지니어 면접 질문 5개를 내줘.', Icon: BriefcaseBusiness },
 ];
 export default function Home(){
- const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[docText,setDocText]=useState(''),[docTitle,setDocTitle]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
- const [docCategory, setDocCategory] = useState<ReturnType<typeof resourceCategory>>('기타');
+ const [page,setPage]=useState<Page>('home'),[items,setItems]=useState<Entry[]>([]),[user,setUser]=useState<User|null>(null),[workspace,setWorkspace]=useState<Workspace|null>(null),[workspaces,setWorkspaces]=useState<Workspace[]>([]),[ready,setReady]=useState(false),[modal,setModal]=useState<Modal | null>(null),[selected,setSelected]=useState<Entry|null>(null),[query,setQuery]=useState(''),[filter,setFilter]=useState('전체'),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[month,setMonth]=useState(new Date()),[prompt,setPrompt]=useState(''),[answer,setAnswer]=useState(''),[history,setHistory]=useState(false),[mobile,setMobile]=useState(false);
+ const [documentDraft, setDocumentDraft] = useState<{ entry: Entry; key: number }>();
  const [planView, setPlanView] = useState<'board' | 'scrum'>('board');
  const [uploadOpen, setUploadOpen] = useState(false);
  const [signingOut, setSigningOut] = useState(false);
@@ -510,22 +516,27 @@ export default function Home(){
      setBusy(false);
    }
  }
- async function saveDoc() {
+ async function saveDoc(draft: DocumentDraft) {
    if (selected?.kind !== 'document' || busy) return;
    setBusy(true);
    try {
      const root = documentRootId(selected);
      const versions = documentVersions.filter(entry => documentRootId(entry) === root);
      const version = Math.max(1, ...versions.map(entry => Number(entry.data.version) || 1)) + 1;
-     const title = docTitle.trim();
-     const entry = await add('document', title || untitledDocumentTitle, {
+     const data = {
        ...selected.data,
-       content: docText,
-       subject: docCategory,
+       content: draft.content,
+       blocks: draft.blocks,
+       subject: draft.subject,
        parent: root,
        version: String(version),
-       untitled: title ? '' : 'true',
-     });
+       untitled: draft.title ? '' : 'true',
+     };
+     if (new TextEncoder().encode(JSON.stringify(data)).length > 190_000) {
+       say('문서가 너무 길어요. 내용을 줄이거나 다른 문서로 나눠 주세요.');
+       return;
+     }
+     const entry = await add('document', draft.title || untitledDocumentTitle, data);
      setSelected(entry);
      say(`v${version}으로 저장했어요.`);
    } catch {
@@ -536,15 +547,14 @@ export default function Home(){
  }
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
  function loadDocDraft(entry: Entry) {
-   setDocTitle(entry.data.untitled === 'true' ? '' : entry.title);
-   setDocText(entry.data.content ?? '');
-   setDocCategory(resourceCategory(entry.data.subject));
+   setDocumentDraft(previous => ({ entry, key: (previous?.key ?? 0) + 1 }));
  }
 
  function docOpen(entry: Entry) {
    setSelected(entry);
    loadDocDraft(entry);
    setHistory(false);
+   window.scrollTo({ top: 0 });
  }
  function authorName(entry: Entry) {
    if (user?.id === entry.created_by) return currentName;
@@ -579,6 +589,8 @@ export default function Home(){
  </form>;
   const currentPage = nav.find(([id]) => id === page)!;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
+  const activeDocument = page === 'documents' && selected?.kind === 'document' ? selected : null;
+  const documentPageName = activeDocument?.data.untitled === 'true' ? '새 문서' : activeDocument?.title;
   const members = Array.from(profiles ?? [])
     .filter(([id]) => id !== user?.id)
     .map(([id, profile]) => ({ id, name: profile.display_name, avatarUrl: profile.avatar_url }))
@@ -614,6 +626,8 @@ export default function Home(){
     if (next !== page) {
       setQuery('');
       setFilter('전체');
+    }
+    if (next !== page || next === 'documents') {
       setSelected(null);
       setHistory(false);
     }
@@ -733,9 +747,17 @@ export default function Home(){
       <header className="topbar">
         <div className="breadcrumbs">
           <button className="icon-button mobile-toggle" aria-label={unreadTotal ? `메뉴 열기, 읽지 않은 메시지 ${unreadTotal}개` : '메뉴 열기'} onClick={() => setMobile(true)}><Menu size={21} />{unreadTotal > 0 && <span className="unread-dot" />}</button>
-          <button className="breadcrumb-home" onClick={() => navigate('home')}>{spaceName}</button>
-          <ChevronRight size={14} />
-          <span>{currentPage[1]}</span>
+          {activeDocument ? <nav className="document-breadcrumbs" aria-label="문서 경로">
+            <button type="button" className="breadcrumb-home" onClick={() => navigate('home')}>{spaceName}</button>
+            <ChevronRight size={13} aria-hidden="true" />
+            <button type="button" className="breadcrumb-home" onClick={() => navigate('documents')}>문서</button>
+            <ChevronRight size={13} aria-hidden="true" />
+            <span aria-current="page" title={documentPageName}>{documentPageName}</span>
+          </nav> : <>
+            <button className="breadcrumb-home" onClick={() => navigate('home')}>{spaceName}</button>
+            <ChevronRight size={14} aria-hidden="true" />
+            <span>{currentPage[1]}</span>
+          </>}
         </div>
         <div className="top-actions">
           <MemberStack members={members} currentUserId={user?.id} onOpen={() => void refreshProfiles()} />
@@ -755,7 +777,7 @@ export default function Home(){
       </section>}
       <main className="content">
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('connection')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
-        {page !== 'home' && <div className="page-heading">
+        {page !== 'home' && !activeDocument && <div className="page-heading">
           <div><h1>{currentPage[1]}</h1><p>{pageDescriptions[page]}</p></div>
           {page === 'resources' ? <div className="page-heading-actions">
             <button type="button" className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}>
@@ -774,7 +796,7 @@ export default function Home(){
           onSaveScrum={async (entry, data) => { if (ownsEntry(entry)) await update(entry, data); }}
         />}
 
-        {(page === 'resources' || (page === 'documents' && !selected)) &&
+        {(page === 'resources' || (page === 'documents' && !activeDocument)) &&
           <div className="toolbar category-toolbar">
             <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
             {page === 'documents' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
@@ -899,40 +921,35 @@ export default function Home(){
             onMove={(link, category) => void update(link, { ...link.data, subject: category })} />
         </>}
 
-        {page === 'documents' && (selected ? <div className="document-layout">
-          <section className="panel editor">
-            <div className="panel-head">
-              <button className="text-button" onClick={() => { setSelected(null); setHistory(false); }}><ChevronLeft size={16} />문서 목록</button>
-              <div className="editor-actions"><button className="button secondary compact" aria-expanded={history} onClick={() => setHistory(!history)}><History size={16} />버전 기록</button><button className="button compact" onClick={() => void saveDoc()} disabled={busy}>새 버전 저장</button></div>
-            </div>
-            <input key={documentRootId(selected)} className="doc-title" aria-label="문서 제목" placeholder="제목 입력"
-              value={docTitle} onChange={event => setDocTitle(event.target.value)} autoFocus={selected.data.untitled === 'true'} maxLength={200} />
-            <div className="editor-meta">
-              <label>문서 구분<select value={docCategory}
-                onChange={event => setDocCategory(resourceCategory(event.target.value))} disabled={busy}>
-                {resourceCategories.map(category => <option key={category}>{category}</option>)}
-              </select></label>
-              <span className="pill">v{selected.data.version} · Markdown</span>
-            </div>
-            <textarea aria-label="문서 내용" value={docText} onChange={event => setDocText(event.target.value)} maxLength={100000} />
-          </section>
+        {page === 'documents' && (activeDocument && documentDraft ? <div className="document-layout">
+          <DocumentEditor key={documentDraft.key} source={documentDraft.entry} version={activeDocument.data.version || '1'}
+            workspaceId={workspace?.id} userId={user?.id} busy={busy} history={history} onBack={() => navigate('documents')}
+            onToggleHistory={() => setHistory(open => !open)} onSave={draft => void saveDoc(draft)} onNotice={say} />
           {history && <aside className="panel history-panel"><div className="panel-head"><h3>버전 기록</h3></div>
-            {documentVersions.filter(entry => documentRootId(entry) === documentRootId(selected)).reverse().map(entry =>
+            {documentVersions.filter(entry => documentRootId(entry) === documentRootId(activeDocument)).reverse().map(entry =>
               <button className="history-item" key={entry.id} onClick={() => {
                 loadDocDraft(entry);
                 say(`v${entry.data.version}을 불러왔어요. 저장하면 새 버전이 됩니다.`);
               }}><span className="pill">v{entry.data.version}</span>{new Date(entry.created_at).toLocaleString('ko-KR')}</button>
             )}
           </aside>}
-        </div> : <section className="panel list-panel">
-          <div className="list-title"><h3>스터디 문서</h3><span className="count">{visibleDocs.length}</span></div>
-          {visibleDocs.slice().reverse().map(doc => <button className="document-row" key={doc.id} onClick={() => docOpen(doc)}>
-            <span className="tile-icon violet"><FileText size={21} /></span>
-            <span className="document-row-copy"><strong>{doc.title}</strong><small>{doc.data.content?.trim() || '내용 없음'}</small></span>
-            <span className="pill">{resourceCategory(doc.data.subject)}</span>
-            <span className="pill">v{doc.data.version}</span><time>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time><ChevronRight size={17} />
-          </button>)}
-          {!visibleDocs.length && <Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} />}
+        </div> : <section aria-label="스터디 문서">
+          {visibleDocs.length ? <ul className="document-grid" role="list">
+            {visibleDocs.slice().reverse().map(doc => <li key={documentRootId(doc)}>
+              <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
+                <span className="document-card-header">
+                  <span className="tile-icon violet"><FileText size={19} aria-hidden="true" /></span>
+                  <span className="pill">{resourceCategory(doc.data.subject)}</span>
+                </span>
+                <strong>{doc.title}</strong>
+                <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
+                <span className="document-card-footer">
+                  <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
+                  <small>v{doc.data.version || '1'}</small>
+                </span>
+              </button>
+            </li>)}
+          </ul> : <div className="panel"><Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} /></div>}
         </section>)}
 
         {page === 'chat' && <Chat rooms={rooms} room={activeRoom} messages={messages.filter(message => roomOf(message) === activeRoom.id)}

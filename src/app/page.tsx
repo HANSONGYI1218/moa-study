@@ -210,7 +210,7 @@ export default function Home(){
    }
  }
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
- const jobs = of('job'), tasks = of('task');
+ const jobs = of('job').filter(job => job.workspace_id === (workspace?.id ?? 'demo')), tasks = of('task');
  const events = [...of('event'), ...jobs.filter(job => job.data.deadline).map(job => ({
    ...job, data: { ...job.data, date: job.data.deadline, time: job.data.deadlineTime ?? '', category: '공고 마감' },
  }))];
@@ -735,7 +735,8 @@ export default function Home(){
             </select>}
           </div>}
 
-        {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} selectedId={selected?.id} today={today} files={of('attachment')}
+        {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} members={members} currentUserId={user?.id ?? 'demo'}
+          selectedId={selected?.id} today={today} files={of('attachment')}
           orderKey={jobOrderKey} demo={demo} busy={busy}
           onSelect={setSelected} canEdit={ownsEntry}
           onEdit={job => { if (ownsEntry(job)) { setSelected(job); setModal('job-edit'); } }}

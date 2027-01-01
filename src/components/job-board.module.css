@@ -1,3 +1,20 @@
+.authorTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.authorTab {
+  min-height: 40px;
+  padding: 7px 12px;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+.authorTab:hover { background: var(--surface-subtle); color: var(--ink); }
+.authorTab[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent-ink); }
 .board {
   display: grid;
   grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);

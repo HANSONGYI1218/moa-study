@@ -193,7 +193,7 @@
   text-align: left;
 }
 .relatedDocument:hover { background: var(--accent-soft); }
-.relatedDocument > span:not(:global(.sr-only)) { flex: 1; min-width: 0; }
+.relatedDocumentInfo { flex: 1; min-width: 0; }
 .relatedDocument :is(strong, small) { display: block; overflow-wrap: anywhere; }
 .relatedDocument > svg { flex: 0 0 auto; }
 .relatedEmpty { color: var(--muted); font-size: 13px; padding: 4px 0; }

@@ -1,17 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import { BookOpen, CircleMinus, Files, FileText, Plus, Search } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { CircleMinus, Files, FileText, Plus, Search } from 'lucide-react';
 import { relatedDocumentIds } from '@/lib/job';
 import { documentRootId, type Entry } from '@/lib/model';
 import { resourceCategory } from '@/lib/resource-categories';
 import styles from './job-board.module.css';
 
-export default function JobRelatedDocuments({ job, documents, canEdit, busy, onOpen, onChange }: {
+export default function JobRelatedDocuments({ job, documents, canEdit, busy, renderContributors, onOpen, onChange }: {
   job: Entry;
   documents: Entry[];
   canEdit: boolean;
   busy: boolean;
+  renderContributors: (document: Entry) => ReactNode;
   onOpen: (document: Entry) => void;
   onChange: (rootId: string, linked: boolean) => Promise<boolean>;
 }) {
@@ -48,7 +49,7 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, onO
         {matches.map(document => <li key={documentRootId(document)}>
           <button type="button" className={styles.relatedDocument} disabled={busy}
             onClick={async () => { if (await onChange(documentRootId(document), true)) togglePicker(); }}>
-            <span><strong>{document.title}</strong><small>{resourceCategory(document.data.subject)}</small></span>
+            <span className={styles.relatedDocumentInfo}><strong>{document.title}</strong><small>{resourceCategory(document.data.subject)}</small></span>
             <Plus size={16} aria-hidden="true" />
             <span className="sr-only">연결</span>
           </button>
@@ -61,8 +62,8 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, onO
       {linked.map(document => <li key={documentRootId(document)}>
         <button type="button" className={styles.relatedDocument} onClick={() => onOpen(document)}>
           <FileText size={17} className={styles.relatedIcon} aria-hidden="true" />
-          <span><strong>{document.title}</strong><small>{resourceCategory(document.data.subject)} · v{document.data.version || '1'}</small></span>
-          <BookOpen size={15} aria-hidden="true" />
+          <span className={styles.relatedDocumentInfo}><strong>{document.title}</strong><small>{resourceCategory(document.data.subject)} · v{document.data.version || '1'}</small></span>
+          {renderContributors(document)}
         </button>
         {canEdit && <button type="button" className={`icon-button ${styles.unlinkDocument}`} title="연결 해제"
           aria-label={`${document.title} 연결 해제`} disabled={busy} onClick={() => void onChange(documentRootId(document), false)}>

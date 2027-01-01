@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type DragEvent, type FormEventHandler, type ReactElement } from 'react';
+import { useState, type DragEvent, type FormEventHandler, type ReactElement, type ReactNode } from 'react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tabs } from '@base-ui/react/tabs';
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
@@ -162,7 +162,7 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
   </section>;
 }
 
-export default function JobBoard({ jobs, members, currentUserId, selectedId, authorId, today, files, documents, orderKey, demo, busy,
+export default function JobBoard({ jobs, members, currentUserId, selectedId, authorId, today, files, documents, renderDocumentContributors, orderKey, demo, busy,
   onSelect, onSelectAuthor, canEdit, onEdit, onStatusChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
   jobs: Entry[];
   members: Member[];
@@ -172,6 +172,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
   today: string;
   files: Entry[];
   documents: Entry[];
+  renderDocumentContributors: (document: Entry) => ReactNode;
   orderKey: string;
   demo: boolean;
   busy: boolean;
@@ -337,7 +338,8 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>
         <JobRelatedDocuments key={active.id} job={active} documents={documents} canEdit={!!editable}
-          busy={busy} onOpen={onOpenDocument} onChange={(rootId, linked) => onChangeDocumentLink(active, rootId, linked)} />
+          busy={busy} renderContributors={renderDocumentContributors}
+          onOpen={onOpenDocument} onChange={(rootId, linked) => onChangeDocumentLink(active, rootId, linked)} />
       </div> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{authorJobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고가 등록되면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>

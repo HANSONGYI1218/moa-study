@@ -909,6 +909,7 @@ export default function Home(){
 
         {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} members={members} currentUserId={user?.id ?? 'demo'}
           selectedId={activeItemId ?? undefined} authorId={params.get('author') ?? undefined} today={today} files={of('attachment')} documents={docs}
+          renderDocumentContributors={document => <ParticipantAvatars members={documentParticipants(document)} label="편집 참여자" />}
           orderKey={jobOrderKey} demo={demo} busy={busy}
           onSelect={selectJob} onSelectAuthor={author => updateView({ author, item: null })} canEdit={ownsEntry}
           onEdit={job => { if (ownsEntry(job)) { selectJob(job); setSelected(job); setModal('job-edit'); } }}

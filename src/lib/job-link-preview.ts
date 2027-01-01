@@ -1,11 +1,8 @@
-export function publicJobPreviewUrl(value: string) {
+export function embeddedJobUrl(value: string) {
   try {
     const url = new URL(value);
     if (url.username || url.password) return;
-    // Only fetch public posting paths on supported recruitment sites.
-    if (url.origin === 'https://zighang.com' && /^\/recruitment\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/?$/i.test(url.pathname)) {
-      return url.origin + url.pathname;
-    }
+    // Automatically embed supported public posting pages.
     if (url.origin === 'https://www.jobkorea.co.kr' && /^\/Recruit\/GI_Read\/\d{1,12}\/?$/i.test(url.pathname)) {
       return url.origin + url.pathname;
     }

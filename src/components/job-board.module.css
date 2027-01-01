@@ -17,12 +17,14 @@
 .authorTab[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent-ink); }
 .board {
   display: grid;
-  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  grid-template-columns: clamp(203px, 18vw, 244px) minmax(0, 1fr);
   align-items: start;
-  gap: 16px;
+  gap: 14px;
 }
 .listPane { padding: 14px; }
-.detailPane { display: grid; gap: 16px; min-width: 0; }
+.detailPane { min-width: 0; container: job-detail / inline-size; }
+.workbench { display: grid; gap: 14px; align-items: start; }
+.jobSidebar { min-width: 0; padding: 15px; }
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-bottom: 12px; }
 .filters > select { padding-inline: 8px; font-size: 12px; }
 .jobList, .fileList { list-style: none; margin: 0; padding: 0; }
@@ -75,12 +77,25 @@
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
-.progressPane, .summary, .filesPane { padding: 19px; }
-.detailTitle { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
-.detailIdentity { flex: 1 1 220px; }
-.detailActions { display: flex; flex-wrap: wrap; gap: 6px; }
-.detailTitle h2 { margin-top: 3px; font-size: 23px; overflow-wrap: anywhere; }
+.detailIdentity h2 { margin-top: 3px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.editJob { margin-top: 10px; }
 .back { display: none; }
+.sectionLinks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-block: 13px 6px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.sectionLinks a { padding: 5px 1px; border-radius: 5px; color: var(--ink); font-size: 12px; font-weight: 600; text-align: center; }
+.sectionLinks a:hover, .sectionLinks a:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
+.detailSection { padding-block: 13px; border-top: 1px solid var(--border); scroll-margin-top: 12px; }
+.detailSection:last-child { padding-bottom: 0; }
+.detailSection h3 { font-size: 14px; }
+.detailSection > h3 { margin-bottom: 10px; }
 .progress {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -127,10 +142,7 @@
 }
 .details {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
   gap: 10px;
-  margin-top: 17px;
 }
 .details > :is(div, label) {
   display: grid;
@@ -151,14 +163,15 @@
 .deadlineCard > div { display: grid; gap: 6px; }
 .details small { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .details time { font-size: 14px; font-weight: 600; }
-.countdown { color: var(--accent-ink); font-size: clamp(22px, 2.7vw, 32px); line-height: 1; white-space: nowrap; }
+.countdown { color: var(--accent-ink); font-size: clamp(22px, 2.2vw, 30px); line-height: 1; white-space: nowrap; }
 .countdown[data-expired='true'] { color: var(--muted); font-size: 20px; }
 .details select { width: min(100%, 170px); padding: 4px 8px; }
 .details select.preparingSelect { color: var(--red-ink); font-weight: 600; }
 .details select option { color: var(--ink); }
 .note { margin-top: 17px; }
+.note h4 { margin: 0; font-size: 13px; }
 .note p { margin-top: 4px; white-space: pre-wrap; }
-.fileGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 137px), 1fr)); gap: 10px; }
+.fileGroups { display: grid; gap: 8px; }
 .fileGroup { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .fileGroup h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
 .fileGroup h4 > svg { flex-shrink: 0; color: var(--accent-ink); }
@@ -176,6 +189,26 @@
 .emptyDetail { display: flex; align-items: flex-start; gap: 12px; min-height: 118px; }
 .emptyDetail p { margin-top: 3px; color: var(--muted); }
 
+.previewPane { display: grid; gap: 12px; padding: 13px; }
+.previewHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.previewHeading h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.previewHeading h3 svg { color: var(--accent-ink); }
+.previewCard {
+  display: grid;
+  gap: 7px;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+.previewCard:hover { border-color: var(--accent-outline); }
+.previewDomain { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.previewDomain > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.previewDescription { color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.previewFrame { display: block; width: 100%; height: clamp(360px, 66dvh, 790px); border: 1px solid var(--border); border-radius: 8px; background: white; }
+.previewEmpty { display: flex; align-items: center; gap: 8px; color: var(--muted); padding: 10px 2px; }
+
 .linkField { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .linkField > span { display: flex; align-items: center; gap: 6px; }
 .linkField > span > svg { color: var(--accent-ink); }
@@ -186,10 +219,16 @@
 @media (max-width: 900px) {
   .board { grid-template-columns: minmax(0, 1fr); }
   .board:not(.opened) .detailPane, .opened .listPane { display: none; }
-  .back { display: inline-flex; }
+  .back { display: inline-flex; margin-bottom: 10px; }
 }
 @media (max-width: 520px) {
-  .progressPane, .summary, .filesPane { padding: 13px; }
-  .detailTitle h2 { font-size: 20px; }
+  .jobSidebar, .previewPane { padding: 13px; }
   .formRow { gap: 8px; }
+}
+@media (min-width: 901px) {
+  .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
+@container job-detail (min-width: 575px) {
+  .workbench { grid-template-columns: clamp(218px, 36cqw, 306px) minmax(0, 1fr); }
+  .previewPane { position: sticky; top: 12px; }
 }

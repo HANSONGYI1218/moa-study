@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type DragEvent, type FormEventHandler } from 'react';
+import { useId, useState, type DragEvent, type FormEventHandler } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
+import JobLinkPreview from '@/components/job-link-preview';
 import type { Member } from '@/components/member-stack';
 import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
 import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
@@ -61,15 +62,10 @@ function StatusBadge({ job }: { job: Entry }) {
   return <span className={`status-pill ${tone}`}><span aria-hidden="true" />{name}</span>;
 }
 
-function JobProgress({ job, onBack }: { job: Entry; onBack: () => void }) {
+function JobProgress({ id, job }: { id: string; job: Entry }) {
   const current = jobStatuses.indexOf(jobStatus(job));
-  return <section className={`panel ${styles.progressPane}`} aria-label="지원 진행">
-    <div className="panel-head">
-      <h3>지원 진행 단계</h3>
-      <button type="button" className={`text-button ${styles.back}`} onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />공고 목록
-      </button>
-    </div>
+  return <section id={id} className={styles.detailSection} aria-label="지원 진행">
+    <h3>지원 단계</h3>
     <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
       {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
         data-passed={index < current}>
@@ -121,7 +117,8 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
   </form>;
 }
 
-function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }: {
+function ApplicationFiles({ id, files, uploadDisabled, demo, onUpload, onDownload }: {
+  id: string;
   files: Entry[];
   uploadDisabled: boolean;
   demo: boolean;
@@ -130,7 +127,7 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
 }) {
   const otherFiles = files.filter(file => !attachmentGroups.some(group => group.name === attachmentCategory(file)));
   const groups = attachmentGroups.map(group => ({ ...group, files: files.filter(file => attachmentCategory(file) === group.name) }));
-  return <section className={`panel ${styles.filesPane}`} aria-label="지원 서류">
+  return <section id={id} className={styles.detailSection} aria-label="지원 서류">
     <div className="panel-head"><h3>지원 서류</h3><small>{demo ? '공유 모드에서 업로드할 수 있어요.' : '파일당 최대 10MB'}</small></div>
     <div className={styles.fileGroups}>
       {[...groups, ...(otherFiles.length ? [{ name: '기타' as const, Icon: FileText, files: otherFiles }] : [])].map(({ name, Icon, files: groupFiles }) => <article className={styles.fileGroup} key={name}>
@@ -184,6 +181,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   const [draggedId, setDraggedId] = useState<string>();
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean }>();
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
+  const detailId = useId();
   const authors = new Map(members.map(member => [member.id, member.name]));
   const selected = jobs.find(job => job.id === selectedId);
   for (const job of jobs) {
@@ -297,38 +295,45 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
     </section>
 
     <div className={styles.detailPane}>
-      {active ? <>
-        <JobProgress job={active} onBack={() => selectJob(null)} />
-        <section className={`panel ${styles.summary}`} aria-label="공고 상세">
-          <div className={styles.detailTitle}>
-            <div className={styles.detailIdentity}>
-              <JobCompanyIcon job={active} size={36} />
-              <div><p className={styles.company}>{active.data.company || '회사명 미등록'}</p><h2>{active.title}</h2></div>
-            </div>
-            <div className={styles.detailActions}>
-              {editable && <button type="button" className="button secondary" onClick={() => onEdit(active)}>
-                <Pencil size={15} aria-hidden="true" />공고 수정
-              </button>}
-              {source && <a className="button secondary" href={source} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15} aria-hidden="true" /></a>}
-            </div>
+      {active ? <div className={styles.workbench}>
+        <section className={`panel ${styles.jobSidebar}`} aria-label="공고 상세">
+          <button type="button" className={`text-button ${styles.back}`} onClick={() => selectJob(null)}>
+            <ArrowLeft size={16} aria-hidden="true" />공고 목록
+          </button>
+          <div className={styles.detailIdentity}>
+            <JobCompanyIcon job={active} size={36} />
+            <div><p className={styles.company}>{active.data.company || '회사명 미등록'}</p><h2>{active.title}</h2></div>
           </div>
-          <div className={styles.details}>
-            <div className={styles.deadlineCard}>
-              <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>
-              {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
+          {editable && <button type="button" className={`button secondary compact ${styles.editJob}`} onClick={() => onEdit(active)}>
+            <Pencil size={15} aria-hidden="true" />공고 수정
+          </button>}
+          <nav className={styles.sectionLinks} aria-label="공고 상세 바로가기">
+            <a href={`#${detailId}-progress`}>지원 단계</a>
+            <a href={`#${detailId}-info`}>정보</a>
+            <a href={`#${detailId}-files`}>지원 서류</a>
+          </nav>
+          <JobProgress id={`${detailId}-progress`} job={active} />
+          <section id={`${detailId}-info`} className={styles.detailSection} aria-label="공고 정보">
+            <h3>정보</h3>
+            <div className={styles.details}>
+              <div className={styles.deadlineCard}>
+                <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>
+                {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
+              </div>
+              {editable ? <label className={preparing ? styles.preparingCard : undefined}>진행 상태
+                <select className={preparing ? styles.preparingSelect : undefined}
+                  value={jobStatus(active).name} onChange={event => onStatusChange(active, event.target.value)}>
+                  {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
+                </select>
+              </label> : <div className={preparing ? styles.preparingCard : undefined}><small>진행 상태</small><StatusBadge job={active} /></div>}
             </div>
-            {editable ? <label className={preparing ? styles.preparingCard : undefined}>진행 상태
-              <select className={preparing ? styles.preparingSelect : undefined}
-                value={jobStatus(active).name} onChange={event => onStatusChange(active, event.target.value)}>
-                {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
-              </select>
-            </label> : <div className={preparing ? styles.preparingCard : undefined}><small>진행 상태</small><StatusBadge job={active} /></div>}
-          </div>
-          {active.data.note && <div className={styles.note}><h3>메모</h3><p>{active.data.note}</p></div>}
+            {active.data.note && <div className={styles.note}><h4>메모</h4><p>{active.data.note}</p></div>}
+          </section>
+          <ApplicationFiles id={`${detailId}-files`} key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
+            demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>
-        <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
-          demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
-      </> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
+        <JobLinkPreview key={`${active.id}:${source ?? ''}`} job={active} source={source} />
+      </div> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{authorJobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고가 등록되면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>
       </section>}

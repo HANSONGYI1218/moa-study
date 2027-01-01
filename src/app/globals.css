@@ -526,6 +526,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--muted); }
 .editor-meta label { display: flex; align-items: center; gap: 8px; margin: 0; }
 .editor-meta select { min-width: 96px; padding: 4px 7px; }
+.document-author-input { width: 106px; padding: 2px 6px; }
 .document-block-editor { margin-top: 36px; }
 .document-block-editor .bn-container {
   --bn-colors-editor-text: var(--ink);

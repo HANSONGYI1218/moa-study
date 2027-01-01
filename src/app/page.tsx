@@ -42,7 +42,6 @@ const navGroups: { name: string; pages: Page[] }[] = [
 const pageActions: Partial<Record<Page, { kind: Kind; label: string }>> = {
   home: { kind: 'task', label: '할 일 추가' },
   jobs: { kind: 'job', label: '공고 공유' },
-  plan: { kind: 'task', label: '할 일 추가' },
   calendar: { kind: 'event', label: '일정 추가' },
   resources: { kind: 'resource', label: '링크 추가' },
   documents: { kind: 'document', label: '새 문서' },
@@ -707,7 +706,9 @@ export default function Home(){
               <button aria-pressed={planView === 'board'} onClick={() => setPlanView('board')}><Columns3 size={16} />업무 보드</button>
               <button aria-pressed={planView === 'scrum'} onClick={() => setPlanView('scrum')}><CheckSquare size={16} />데일리 스크럼</button>
             </div>
-            <button className="button secondary" onClick={() => open('scrum')}><Plus size={16} />스크럼 작성</button>
+            <button type="button" className="button secondary" onClick={() => open(planView === 'board' ? 'task' : 'scrum')}>
+              <Plus size={16} aria-hidden="true" />{planView === 'board' ? '할 일 추가' : '스크럼 작성'}
+            </button>
           </div>
           {planView === 'board' ? <div className="kanban">
             {taskStatuses.map(({ label: status, tone }) => <section className="kanban-col" key={status}>

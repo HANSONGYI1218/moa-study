@@ -730,17 +730,13 @@ export default function Home(){
             {monthEvents.map(event => {
               const authors = event.kind === 'event' ? scheduleAuthorNames(event) : undefined;
               return <button className={`schedule-row schedule-tone-${scheduleTone(event)}`} key={event.id} onClick={() => showEvent(event)}>
-                <strong className="schedule-row-title">
-                  <span className="schedule-swatch" aria-hidden="true" />
-                  <span>[{scheduleCategory(event.data.category)}] {event.title}</span>
-                </strong>
+                <span className="schedule-swatch" aria-hidden="true" />
+                <strong className="schedule-row-title">[{scheduleCategory(event.data.category)}] {event.title}</strong>
                 <span className="schedule-row-meta">
-                  {authors && <small>작성자 {authors}</small>}
-                  <span className="schedule-row-time">
-                    <small>{scheduleDates(event)}</small>
-                    <ParticipantAvatars members={scheduleParticipants(event)} />
-                  </span>
+                  <small>{scheduleDates(event)}</small>
+                  <ParticipantAvatars members={scheduleParticipants(event)} />
                 </span>
+                {authors && <small className="schedule-row-author">작성자 {authors}</small>}
               </button>;
             })}
             {!monthEvents.length && <Empty text="이달에 등록된 일정이 없어요." />}

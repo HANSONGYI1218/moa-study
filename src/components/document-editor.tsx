@@ -241,14 +241,14 @@ export default function DocumentEditor({
           v{nextVersion} <ArrowUp size={13} aria-hidden="true" />
         </button> : <span className="pill">보기 전용</span>}
         {contributors}
-        {onAccessChange && <label>편집 권한
+        {canEdit && <small role="status">{uploads ? '파일 올리는 중…' : saveStatus}</small>}
+        {onAccessChange && <label className="document-access">편집 권한
           <select aria-label="문서 편집 권한" value={editableByMembers ? 'shared' : 'default'}
             disabled={savingAccess} onChange={event => void onAccessChange(event.target.value === 'shared')}>
             <option value="default">기본</option>
             <option value="shared">편집 허용</option>
           </select>
         </label>}
-        {canEdit && <small role="status">{uploads ? '파일 올리는 중…' : saveStatus}</small>}
       </div>
       <div className="document-block-editor">
         <p className="document-last-edit">{lastEditedBy} · <time dateTime={lastEditedAt}>{editDate.format(new Date(lastEditedAt))}</time> 편집</p>

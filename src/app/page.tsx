@@ -548,24 +548,6 @@ export default function Home(){
         </button> : <div className="workspace-label">
           <strong>{spaceName}</strong><small>{demo ? '데모 공간' : '스터디 워크스페이스'}</small>
         </div>}
-        <AccountMenu.Root modal={false}>
-          <AccountMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
-            <Settings size={16} aria-hidden="true" />
-          </AccountMenu.Trigger>
-          <AccountMenu.Portal>
-            <AccountMenu.Positioner className="account-menu-positioner" align="end" sideOffset={6}>
-              <AccountMenu.Popup className="account-menu" aria-label="환경설정">
-                <AccountMenu.Item className="account-menu-item" onClick={() => setModal('profile')}>
-                  <UserRound size={16} aria-hidden="true" />프로필 수정
-                </AccountMenu.Item>
-                <AccountMenu.Separator className="account-menu-separator" />
-                <AccountMenu.Item className="account-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
-                  <LogOut size={16} aria-hidden="true" />로그아웃
-                </AccountMenu.Item>
-              </AccountMenu.Popup>
-            </AccountMenu.Positioner>
-          </AccountMenu.Portal>
-        </AccountMenu.Root>
       </div>
       {navGroups.map(({ name, pages }) => <nav className="nav-group" key={name} aria-label={name}>
         <div className="nav-label">{name}</div>
@@ -577,11 +559,28 @@ export default function Home(){
       </nav>)}
       <div className="sidebar-account">
         <ThemeToggle />
-        <button className="profile" onClick={() => setModal('profile')} disabled={modalBusy}>
+        <div className="profile">
           <ProfileAvatar name={currentName} src={currentAvatar} />
-          <span><strong>{currentName}</strong><small>{demo ? '로컬 데모' : '프로필 수정'}</small></span>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
+          <strong className="profile-name">{currentName}</strong>
+          <AccountMenu.Root modal={false}>
+            <AccountMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
+              <Settings size={16} aria-hidden="true" />
+            </AccountMenu.Trigger>
+            <AccountMenu.Portal>
+              <AccountMenu.Positioner className="account-menu-positioner" side="top" align="end" sideOffset={6}>
+                <AccountMenu.Popup className="account-menu" aria-label="환경설정">
+                  <AccountMenu.Item className="account-menu-item" onClick={() => setModal('profile')}>
+                    <UserRound size={16} aria-hidden="true" />프로필 수정
+                  </AccountMenu.Item>
+                  <AccountMenu.Separator className="account-menu-separator" />
+                  <AccountMenu.Item className="account-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
+                    <LogOut size={16} aria-hidden="true" />로그아웃
+                  </AccountMenu.Item>
+                </AccountMenu.Popup>
+              </AccountMenu.Positioner>
+            </AccountMenu.Portal>
+          </AccountMenu.Root>
+        </div>
       </div>
     </aside>
 

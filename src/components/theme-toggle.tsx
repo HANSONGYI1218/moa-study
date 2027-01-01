@@ -4,18 +4,19 @@ import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
 const storageKey = 'moa-theme';
+type Theme = 'light' | 'dark';
 
 export default function ThemeToggle() {
-  const [dark, setDark] = useState(false);
+  const [theme, setTheme] = useState<Theme>('light');
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
       let saved: string | null = null;
       try { saved = localStorage.getItem(storageKey); } catch { /* Storage may be unavailable. */ }
-      const next = saved === 'dark' || (saved !== 'light' && media.matches);
-      document.documentElement.dataset.theme = next ? 'dark' : 'light';
-      setDark(next);
+      const next = saved === 'dark' || (saved !== 'light' && media.matches) ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      setTheme(next);
     };
     sync();
     media.addEventListener('change', sync);
@@ -26,17 +27,18 @@ export default function ThemeToggle() {
     };
   }, []);
 
-  function toggle() {
-    const next = !dark;
-    document.documentElement.dataset.theme = next ? 'dark' : 'light';
-    setDark(next);
-    try { localStorage.setItem(storageKey, next ? 'dark' : 'light'); } catch { /* Keep the current-session selection. */ }
+  function selectTheme(next: Theme) {
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+    try { localStorage.setItem(storageKey, next); } catch { /* Keep the current-session selection. */ }
   }
 
-  return <button className="theme-toggle" type="button" onClick={toggle}
-    aria-label={dark ? '라이트 모드로 전환' : '다크 모드로 전환'} aria-pressed={dark}
-    title={dark ? '라이트 모드로 전환' : '다크 모드로 전환'}>
-    {dark ? <Sun size={18} /> : <Moon size={18} />}
-    <span>{dark ? '라이트 모드' : '다크 모드'}</span>
-  </button>;
+  return <div className="theme-switcher" role="group" aria-label="화면 모드">
+    <button type="button" aria-pressed={theme === 'light'} onClick={() => selectTheme('light')}>
+      <Sun size={13} aria-hidden="true" />화이트 모드
+    </button>
+    <button type="button" aria-pressed={theme === 'dark'} onClick={() => selectTheme('dark')}>
+      <Moon size={13} aria-hidden="true" />다크 모드
+    </button>
+  </div>;
 }

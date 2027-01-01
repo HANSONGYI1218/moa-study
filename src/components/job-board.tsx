@@ -59,17 +59,25 @@ function StatusBadge({ job }: { job: Entry }) {
   return <span className={`status-pill ${tone}`}><span aria-hidden="true" />{name}</span>;
 }
 
-function JobProgress({ job }: { job: Entry }) {
+function JobProgress({ job, onBack }: { job: Entry; onBack: () => void }) {
   const current = jobStatuses.indexOf(jobStatus(job));
-  return <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
-    {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
-      data-passed={index < current} data-preparing={name === '준비 중'}>
-      <span className={styles.stepMarker} aria-hidden="true">
-        {index < current && <Check size={14} strokeWidth={2.5} />}
-      </span>
-      <span>{name}</span>
-    </li>)}
-  </ol>;
+  return <section className={`panel ${styles.progressPane}`} aria-label="지원 진행">
+    <div className="panel-head">
+      <h3>지원 진행 단계</h3>
+      <button type="button" className={`text-button ${styles.back}`} onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" />공고 목록
+      </button>
+    </div>
+    <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
+      {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
+        data-passed={index < current} data-preparing={name === '준비 중'}>
+        <span className={styles.stepMarker} aria-hidden="true">
+          {index < current && <Check size={14} strokeWidth={2.5} />}
+        </span>
+        <span>{name}</span>
+      </li>)}
+    </ol>
+  </section>;
 }
 
 function Deadline({ job, today }: { job: Entry; today: string }) {
@@ -274,8 +282,8 @@ export default function JobBoard({ jobs, selectedId, today, files, orderKey, dem
 
     <div className={styles.detailPane}>
       {active ? <>
+        <JobProgress job={active} onBack={() => onSelect(null)} />
         <section className={`panel ${styles.summary}`} aria-label="공고 상세">
-          <button type="button" className={`text-button ${styles.back}`} onClick={() => onSelect(null)}><ArrowLeft size={16} aria-hidden="true" />공고 목록</button>
           <div className={styles.detailTitle}>
             <div className={styles.detailIdentity}>
               <JobCompanyIcon job={active} size={36} />
@@ -288,7 +296,6 @@ export default function JobBoard({ jobs, selectedId, today, files, orderKey, dem
               {source && <a className="button secondary" href={source} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15} aria-hidden="true" /></a>}
             </div>
           </div>
-          <JobProgress job={active} />
           <div className={styles.details}>
             <div className={styles.deadlineCard}>
               <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>

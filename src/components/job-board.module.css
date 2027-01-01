@@ -58,7 +58,7 @@
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
-.summary, .filesPane { padding: 19px; }
+.progressPane, .summary, .filesPane { padding: 19px; }
 .detailTitle { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
 .detailIdentity { flex: 1 1 220px; }
 .detailActions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -67,7 +67,7 @@
 .progress {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 18px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -148,7 +148,7 @@
 .fileGroup h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
 .fileGroup h4 > svg { flex-shrink: 0; color: var(--accent-ink); }
 .fileGroup > p { margin-top: 7px; color: var(--muted); font-size: 12px; }
-.fileGroup .fileAdd { width: fit-content; margin: 8px 0 0; cursor: pointer; }
+.fileGroup .fileAdd { position: relative; width: 100%; margin: 8px 0 0; cursor: pointer; }
 .fileAdd:has(input:focus-visible) { outline: 2px solid var(--accent-outline); outline-offset: 2px; }
 .fileGroup .fileAdd[data-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .fileList > li + li { border-top: 1px solid var(--border); }
@@ -171,10 +171,10 @@
 @media (max-width: 900px) {
   .board { grid-template-columns: minmax(0, 1fr); }
   .board:not(.opened) .detailPane, .opened .listPane { display: none; }
-  .back { display: inline-flex; margin-bottom: 12px; }
+  .back { display: inline-flex; }
 }
 @media (max-width: 520px) {
-  .summary, .filesPane { padding: 13px; }
+  .progressPane, .summary, .filesPane { padding: 13px; }
   .detailTitle h2 { font-size: 20px; }
   .formRow { gap: 8px; }
 }

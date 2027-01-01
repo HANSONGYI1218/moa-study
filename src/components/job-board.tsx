@@ -70,7 +70,7 @@ function JobProgress({ job, onBack }: { job: Entry; onBack: () => void }) {
     </div>
     <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
       {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
-        data-passed={index < current} data-preparing={name === '준비 중'}>
+        data-passed={index < current}>
         <span className={styles.stepMarker} aria-hidden="true">
           {index < current && <Check size={14} strokeWidth={2.5} />}
         </span>

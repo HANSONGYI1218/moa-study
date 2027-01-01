@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, type DragEvent, type FormEventHandler } from 'react';
-import { Menu } from '@base-ui/react/menu';
+import { useState, type DragEvent, type FormEventHandler, type ReactElement } from 'react';
+import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowDown, ArrowLeft, ArrowUp, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
 import JobLinkPreview from '@/components/job-link-preview';
 import type { Member } from '@/components/member-stack';
@@ -37,24 +37,30 @@ function readJobOrder(key: string) {
   return [];
 }
 
-function JobOrderMenu({ title, onMoveUp, onMoveDown }: { title: string; onMoveUp?: () => void; onMoveDown?: () => void }) {
-  return <Menu.Root modal={false}>
-    <Menu.Trigger className={styles.grip} aria-label={`${title} 순서 변경`} title="끌거나 눌러서 순서 변경">
-      <GripVertical size={17} aria-hidden="true" />
-    </Menu.Trigger>
-    <Menu.Portal>
-      <Menu.Positioner className="action-menu-positioner" align="end" sideOffset={5}>
-        <Menu.Popup className="action-menu" aria-label="공고 순서 변경">
-          <Menu.Item className="action-menu-item" onClick={onMoveUp} disabled={!onMoveUp}>
+function JobOrderMenu({ trigger, onMoveUp, onMoveDown }: { trigger: ReactElement; onMoveUp?: () => void; onMoveDown?: () => void }) {
+  if (!onMoveUp && !onMoveDown) return trigger;
+
+  return <ContextMenu.Root>
+    <ContextMenu.Trigger render={trigger}
+      aria-keyshortcuts={[onMoveUp && 'Alt+ArrowUp', onMoveDown && 'Alt+ArrowDown'].filter(Boolean).join(' ')}
+      onKeyDown={event => {
+        if (!event.altKey) return;
+        const move = event.key === 'ArrowUp' ? onMoveUp : event.key === 'ArrowDown' ? onMoveDown : undefined;
+        if (move) { event.preventDefault(); move(); }
+      }} />
+    <ContextMenu.Portal>
+      <ContextMenu.Positioner className="action-menu-positioner">
+        <ContextMenu.Popup className="action-menu" aria-label="공고 순서 변경">
+          <ContextMenu.Item className="action-menu-item" onClick={onMoveUp} disabled={!onMoveUp}>
             <ArrowUp size={16} aria-hidden="true" />위로 이동
-          </Menu.Item>
-          <Menu.Item className="action-menu-item" onClick={onMoveDown} disabled={!onMoveDown}>
+          </ContextMenu.Item>
+          <ContextMenu.Item className="action-menu-item" onClick={onMoveDown} disabled={!onMoveDown}>
             <ArrowDown size={16} aria-hidden="true" />아래로 이동
-          </Menu.Item>
-        </Menu.Popup>
-      </Menu.Positioner>
-    </Menu.Portal>
-  </Menu.Root>;
+          </ContextMenu.Item>
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  </ContextMenu.Root>;
 }
 
 function StatusBadge({ job }: { job: Entry }) {
@@ -281,16 +287,15 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
             moveJob(draggedId, job.id, findDropTarget(event, job.id).after);
             endDrag();
           }}>
-          <button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => selectJob(job)}>
-            <span className={styles.identity}>
-              <JobCompanyIcon job={job} />
-              <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
-            </span>
-            <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} /></span>
-          </button>
-          {visible.length > 1 && <JobOrderMenu title={job.title}
+          <JobOrderMenu trigger={<button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => selectJob(job)}>
+              <span className={styles.identity}>
+                <JobCompanyIcon job={job} />
+                <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
+              </span>
+              <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} /></span>
+            </button>}
             onMoveUp={index > 0 ? () => moveJob(job.id, visible[index - 1].id, false) : undefined}
-            onMoveDown={index < visible.length - 1 ? () => moveJob(job.id, visible[index + 1].id, true) : undefined} />}
+            onMoveDown={index < visible.length - 1 ? () => moveJob(job.id, visible[index + 1].id, true) : undefined} />
         </li>)}
       </ul> : <p className={styles.emptyList}>{authorJobs.length ? '조건에 맞는 공고가 없어요.' : '아직 등록된 공고가 없어요.'}</p>}
       <span className="sr-only" role="status">{moveAnnouncement}</span>

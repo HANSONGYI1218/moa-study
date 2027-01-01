@@ -49,21 +49,6 @@
 }
 .jobCard[data-drop='before']::after { top: -3px; }
 .jobCard[data-drop='after']::after { bottom: -3px; }
-.jobCard[draggable='true'] .identity { padding-inline-end: 27px; }
-.grip {
-  position: absolute;
-  inset-block-start: 5px;
-  inset-inline-end: 5px;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  color: var(--muted);
-  cursor: grab;
-}
-.grip:hover, .grip[data-popup-open] { background: var(--surface-subtle); color: var(--ink); }
-.grip:active { cursor: grabbing; }
 .jobRow {
   display: grid;
   gap: 5px;

@@ -674,6 +674,7 @@ export default function Home(){
           onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')} onOpenJobs={() => navigate('jobs')}
           onOpenPlan={view => { setPlanView(view); navigate('plan'); }}
           onToggleTask={task => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}
+          onSaveScrum={async (entry, data) => { if (ownsEntry(entry)) await update(entry, data); }}
         />}
 
         {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) &&
@@ -731,7 +732,6 @@ export default function Home(){
                   <div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div>
                 </div>
                 <div className="scrum-card-controls">
-                  {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
                   {ownsEntry(scrum) && <div className="scrum-card-actions">
                     <button type="button" className="text-button" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
                       <Pencil size={14} aria-hidden="true" />수정하기
@@ -740,9 +740,10 @@ export default function Home(){
                       <Trash2 size={14} aria-hidden="true" />삭제
                     </button>
                   </div>}
+                  {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
                 </div>
               </div>
-              <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? data => update(scrum, data) : undefined} />
+              <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? update : undefined} />
             </article>)}
             {!of('scrum').length && <div className="panel"><Empty text="오늘의 첫 스크럼을 남겨 보세요." /></div>}
           </div>}

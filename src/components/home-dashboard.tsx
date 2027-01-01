@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
 import { ProfileAvatar } from '@/components/profile-form';
+import ScrumBody from '@/components/scrum-fields';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
 import { resourceCategory } from '@/lib/resource-categories';
 import { scheduleCategory, scheduleDates, scheduleTone } from '@/lib/schedule';
@@ -24,6 +25,7 @@ type Props = {
   onOpenJobs: () => void;
   onOpenPlan: (view: 'board' | 'scrum') => void;
   onToggleTask: (task: Entry) => void;
+  onSaveScrum: (entry: Entry, data: Entry['data']) => Promise<void>;
 };
 
 const quickAdd: [Kind, string][] = [['task', '할 일'], ['scrum', '스크럼'], ['job', '공고'], ['event', '일정'], ['resource', '자료'], ['document', '문서']];
@@ -122,11 +124,8 @@ export default function HomeDashboard(props: Props) {
           {members.map(m => <li key={m.id} className={m.scrum ? '' : styles.waiting}>
             <ProfileAvatar name={m.name} src={m.avatar} />
             <div className={styles.said}>
-              <strong>{m.name}{m.id === me.id && ' (나)'}</strong>
-              {m.scrum ? <>
-                <p>{m.scrum.data.today || m.scrum.title}</p>
-                {m.scrum.data.blocker && <p className={styles.blocker}><b>막힌 점</b> {m.scrum.data.blocker}</p>}
-              </> : m.id === me.id
+              <strong>{m.name}</strong>
+              {m.scrum ? <ScrumBody entry={m.scrum} todayOnly onSave={m.id === me.id ? props.onSaveScrum : undefined} /> : m.id === me.id
                 ? <button type="button" className="button secondary compact" onClick={() => onAdd('scrum')}>오늘 스크럼 쓰기</button>
                 : <p>아직 스크럼을 쓰지 않았어요.</p>}
             </div>

@@ -5,7 +5,7 @@ import type { PartialBlock } from '@blocknote/core';
 import { ko } from '@blocknote/core/locales';
 import { BlockNoteView } from '@blocknote/mantine';
 import { useCreateBlockNote } from '@blocknote/react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Check } from 'lucide-react';
 import '@blocknote/mantine/style.css';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import { documentRootId, documentVersion, safeUrl, uid, type Entry } from '@/lib/model';
@@ -241,7 +241,6 @@ export default function DocumentEditor({
           v{nextVersion} <ArrowUp size={13} aria-hidden="true" />
         </button> : <span className="pill">보기 전용</span>}
         {contributors}
-        {canEdit && <small role="status">{uploads ? '파일 올리는 중…' : saveStatus}</small>}
         {onAccessChange && <label className="document-access">편집 권한
           <select aria-label="문서 편집 권한" value={editableByMembers ? 'shared' : 'default'}
             disabled={savingAccess} onChange={event => void onAccessChange(event.target.value === 'shared')}>
@@ -251,7 +250,13 @@ export default function DocumentEditor({
         </label>}
       </div>
       <div className="document-block-editor">
-        <p className="document-last-edit">{lastEditedBy} · <time dateTime={lastEditedAt}>{editDate.format(new Date(lastEditedAt))}</time> 편집</p>
+        <div className="document-last-edit">
+          <p>{lastEditedBy} · <time dateTime={lastEditedAt}>{editDate.format(new Date(lastEditedAt))}</time> 편집</p>
+          {canEdit && <small className="document-save-status" role="status">
+            {!uploads && saveStatus === '저장됨' && <Check size={14} aria-hidden="true" />}
+            {uploads ? '파일 올리는 중…' : saveStatus}
+          </small>}
+        </div>
         <BlockNoteView editor={editor} theme={theme} editable={canEdit && ready && !busy && !promoting} onChange={() => {
           if (!promoting) queueSave();
         }} />

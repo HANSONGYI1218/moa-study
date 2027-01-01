@@ -530,7 +530,9 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .editor-meta .document-access { margin-inline-start: auto; white-space: nowrap; }
 .editor-meta select { min-width: 96px; padding: 4px 7px; }
 .document-block-editor { margin-top: 36px; }
-.document-last-edit { margin: 0 var(--document-gutter); color: var(--muted); font-size: 12px; }
+.document-last-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 var(--document-gutter); color: var(--muted); font-size: 12px; }
+.document-save-status { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; text-align: right; }
+.document-save-status svg { color: var(--accent-ink); flex-shrink: 0; }
 .document-block-editor .bn-container {
   --bn-colors-editor-text: var(--ink);
   --bn-colors-border: var(--border);

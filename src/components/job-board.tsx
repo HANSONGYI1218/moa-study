@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type DragEvent, type FormEventHandler } from 'react';
+import { useState, type DragEvent, type FormEventHandler } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { Tabs } from '@base-ui/react/tabs';
 import { ArrowDown, ArrowLeft, ArrowUp, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
@@ -62,9 +62,9 @@ function StatusBadge({ job }: { job: Entry }) {
   return <span className={`status-pill ${tone}`}><span aria-hidden="true" />{name}</span>;
 }
 
-function JobProgress({ id, job }: { id: string; job: Entry }) {
+function JobProgress({ job }: { job: Entry }) {
   const current = jobStatuses.indexOf(jobStatus(job));
-  return <section id={id} className={styles.detailSection} aria-label="지원 진행">
+  return <section className={styles.detailSection} aria-label="지원 진행">
     <h3>지원 단계</h3>
     <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
       {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
@@ -96,6 +96,9 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
       <span><Link2 size={16} aria-hidden="true" />공고 링크</span>
       <input name="url" type="url" defaultValue={entry?.data.url} placeholder="https://" disabled={busy} />
     </label>
+    <label>미리보기 주소 (선택)
+      <input name="previewUrl" type="url" defaultValue={entry?.data.previewUrl} placeholder="같은 공고가 올라온 다른 주소" disabled={busy} />
+    </label>
     <div className={styles.formRow}>
       <label>회사명<input name="company" defaultValue={entry?.data.company} required maxLength={100} placeholder="회사 이름" disabled={busy} /></label>
       <label>회사 홈페이지 (선택)<input name="companySite" type="url" defaultValue={entry?.data.companySite} placeholder="https://" disabled={busy} /></label>
@@ -117,8 +120,7 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
   </form>;
 }
 
-function ApplicationFiles({ id, files, uploadDisabled, demo, onUpload, onDownload }: {
-  id: string;
+function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }: {
   files: Entry[];
   uploadDisabled: boolean;
   demo: boolean;
@@ -127,7 +129,7 @@ function ApplicationFiles({ id, files, uploadDisabled, demo, onUpload, onDownloa
 }) {
   const otherFiles = files.filter(file => !attachmentGroups.some(group => group.name === attachmentCategory(file)));
   const groups = attachmentGroups.map(group => ({ ...group, files: files.filter(file => attachmentCategory(file) === group.name) }));
-  return <section id={id} className={styles.detailSection} aria-label="지원 서류">
+  return <section className={styles.detailSection} aria-label="지원 서류">
     <div className="panel-head"><h3>지원 서류</h3><small>{demo ? '공유 모드에서 업로드할 수 있어요.' : '파일당 최대 10MB'}</small></div>
     <div className={styles.fileGroups}>
       {[...groups, ...(otherFiles.length ? [{ name: '기타' as const, Icon: FileText, files: otherFiles }] : [])].map(({ name, Icon, files: groupFiles }) => <article className={styles.fileGroup} key={name}>
@@ -181,7 +183,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
   const [draggedId, setDraggedId] = useState<string>();
   const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean }>();
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
-  const detailId = useId();
   const authors = new Map(members.map(member => [member.id, member.name]));
   const selected = jobs.find(job => job.id === selectedId);
   for (const job of jobs) {
@@ -196,6 +197,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
     && [job.title, ...Object.values(job.data)].join(' ').toLowerCase().includes(search));
   const active = selected ?? visible[0];
   const source = active ? safeUrl(active.data.url) : undefined;
+  const previewSource = active ? safeUrl(active.data.previewUrl) : undefined;
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
   const preparing = active && jobStatus(active).name === '준비 중';
@@ -300,20 +302,17 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
           <button type="button" className={`text-button ${styles.back}`} onClick={() => selectJob(null)}>
             <ArrowLeft size={16} aria-hidden="true" />공고 목록
           </button>
-          <div className={styles.detailIdentity}>
-            <JobCompanyIcon job={active} size={36} />
-            <div><p className={styles.company}>{active.data.company || '회사명 미등록'}</p><h2>{active.title}</h2></div>
+          <div className={styles.detailHeader}>
+            <div className={styles.detailCompany}>
+              <JobCompanyIcon job={active} size={29} />
+              <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
+            </div>
+            {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
+              <Pencil size={12} aria-hidden="true" />공고 수정
+            </button>}
+            <h2>{active.title}</h2>
           </div>
-          {editable && <button type="button" className={`button secondary compact ${styles.editJob}`} onClick={() => onEdit(active)}>
-            <Pencil size={15} aria-hidden="true" />공고 수정
-          </button>}
-          <nav className={styles.sectionLinks} aria-label="공고 상세 바로가기">
-            <a href={`#${detailId}-progress`}>지원 단계</a>
-            <a href={`#${detailId}-info`}>정보</a>
-            <a href={`#${detailId}-files`}>지원 서류</a>
-          </nav>
-          <JobProgress id={`${detailId}-progress`} job={active} />
-          <section id={`${detailId}-info`} className={styles.detailSection} aria-label="공고 정보">
+          <section className={styles.detailSection} aria-label="공고 정보">
             <h3>정보</h3>
             <div className={styles.details}>
               <div className={styles.deadlineCard}>
@@ -329,10 +328,11 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, tod
             </div>
             {active.data.note && <div className={styles.note}><h4>메모</h4><p>{active.data.note}</p></div>}
           </section>
-          <ApplicationFiles id={`${detailId}-files`} key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
+          <JobProgress job={active} />
+          <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>
-        <JobLinkPreview key={`${active.id}:${source ?? ''}`} job={active} source={source} />
+        <JobLinkPreview key={`${active.id}:${previewSource ?? source ?? ''}`} job={active} source={source} previewSource={previewSource} />
       </div> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{authorJobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고가 등록되면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>

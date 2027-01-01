@@ -279,6 +279,7 @@ export default function Home(){
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (kind === 'job') {
        if (data.companySite && !safeUrl(data.companySite)) throw Error('회사 홈페이지에 http 또는 https 주소를 입력해 주세요.');
+       if (data.previewUrl && !safeUrl(data.previewUrl)) throw Error('미리보기 주소에 http 또는 https 주소를 입력해 주세요.');
        const time = normalizeScheduleTime(data.deadlineTime);
        if (data.deadlineTime && !time) throw Error('마감시간을 23:59처럼 입력해 주세요.');
        if (time && !data.deadline) throw Error('마감시간과 함께 마감일을 입력해 주세요.');

@@ -1,5 +1,6 @@
 export type Kind = 'job' | 'event' | 'resource' | 'document' | 'message' | 'scrum' | 'task' | 'attachment';
 export type Entry = {id:string; workspace_id:string; kind:Kind; title:string; data:Record<string,string>; created_by:string; created_at:string};
+export const attachmentAccept = '.pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx';
 export const uid = () => crypto.randomUUID();
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const daysUntil = (date:string, today:string) => Math.round((Date.parse(date)-Date.parse(today))/86400000);

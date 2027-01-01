@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type FormEventHandler, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, CalendarDays, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { useState, type DragEvent, type FormEventHandler } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
 import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
-import { safeUrl, type Entry } from '@/lib/model';
+import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
 import styles from './job-board.module.css';
 
 const jobStatuses = [
@@ -20,10 +21,38 @@ const attachmentGroups = [
   { name: '자소서', Icon: PenLine },
 ] as const;
 
-export const jobAttachmentCategories = attachmentGroups.map(group => group.name);
+type JobAttachmentCategory = (typeof attachmentGroups)[number]['name'];
 
 const jobStatus = (job: Entry) => jobStatuses.find(status => status.name === job.data.status) ?? jobStatuses[0];
 const attachmentCategory = (file: Entry) => file.data.category === '자기소개서' ? '자소서' : file.data.category;
+
+function readJobOrder(key: string) {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (Array.isArray(saved)) return saved.filter((id): id is string => typeof id === 'string');
+  } catch { /* Use the default order when browser storage is unavailable. */ }
+  return [];
+}
+
+function JobOrderMenu({ title, onMoveUp, onMoveDown }: { title: string; onMoveUp?: () => void; onMoveDown?: () => void }) {
+  return <Menu.Root modal={false}>
+    <Menu.Trigger className={styles.grip} aria-label={`${title} 순서 변경`} title="끌거나 눌러서 순서 변경">
+      <GripVertical size={17} aria-hidden="true" />
+    </Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Positioner className="action-menu-positioner" align="end" sideOffset={5}>
+        <Menu.Popup className="action-menu" aria-label="공고 순서 변경">
+          <Menu.Item className="action-menu-item" onClick={onMoveUp} disabled={!onMoveUp}>
+            <ArrowUp size={16} aria-hidden="true" />위로 이동
+          </Menu.Item>
+          <Menu.Item className="action-menu-item" onClick={onMoveDown} disabled={!onMoveDown}>
+            <ArrowDown size={16} aria-hidden="true" />아래로 이동
+          </Menu.Item>
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  </Menu.Root>;
+}
 
 function StatusBadge({ job }: { job: Entry }) {
   const { name, tone } = jobStatus(job);
@@ -69,24 +98,19 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
   </form>;
 }
 
-function ApplicationFiles({ files, upload, onDownload }: {
+function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }: {
   files: Entry[];
-  upload: ReactNode;
+  uploadDisabled: boolean;
+  demo: boolean;
+  onUpload: (category: JobAttachmentCategory, file: File) => void;
   onDownload: (entry: Entry) => void;
 }) {
-  const [uploadOpen, setUploadOpen] = useState(false);
   const otherFiles = files.filter(file => !attachmentGroups.some(group => group.name === attachmentCategory(file)));
   const groups = attachmentGroups.map(group => ({ ...group, files: files.filter(file => attachmentCategory(file) === group.name) }));
   return <section className={`panel ${styles.filesPane}`} aria-label="지원 서류">
-    <div className="panel-head">
-      <h3>지원 서류</h3>
-      <button type="button" className="button secondary compact" aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}>
-        <Upload size={15} aria-hidden="true" />파일 올리기
-      </button>
-    </div>
-    {uploadOpen && upload}
+    <div className="panel-head"><h3>지원 서류</h3><small>{demo ? '공유 모드에서 업로드할 수 있어요.' : '파일당 최대 10MB'}</small></div>
     <div className={styles.fileGroups}>
-      {[...groups, ...(otherFiles.length ? [{ name: '기타', Icon: FileText, files: otherFiles }] : [])].map(({ name, Icon, files: groupFiles }) => <article className={styles.fileGroup} key={name}>
+      {[...groups, ...(otherFiles.length ? [{ name: '기타' as const, Icon: FileText, files: otherFiles }] : [])].map(({ name, Icon, files: groupFiles }) => <article className={styles.fileGroup} key={name}>
         <h4><Icon size={16} aria-hidden="true" />{name}</h4>
         {groupFiles.length ? <ul className={styles.fileList}>
           {groupFiles.map(file => {
@@ -99,33 +123,90 @@ function ApplicationFiles({ files, upload, onDownload }: {
             </li>;
           })}
         </ul> : <p>첨부 파일 없음</p>}
+        {name !== '기타' && <label className={`button secondary compact ${styles.fileAdd}`} data-disabled={uploadDisabled}>
+          <Upload size={15} aria-hidden="true" />파일 추가
+          <input className="sr-only" type="file" aria-label={`${name} 파일 추가`} accept={attachmentAccept} disabled={uploadDisabled}
+            onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) onUpload(name, file);
+            }} />
+        </label>}
       </article>)}
     </div>
   </section>;
 }
 
-export default function JobBoard({ jobs, selectedId, today, files, onSelect, canEdit, onEdit, onStatusChange, uploadFor, onDownload }: {
+export default function JobBoard({ jobs, selectedId, today, files, orderKey, demo, busy, onSelect, canEdit, onEdit, onStatusChange, onUpload, onDownload }: {
   jobs: Entry[];
   selectedId?: string;
   today: string;
   files: Entry[];
+  orderKey: string;
+  demo: boolean;
+  busy: boolean;
   onSelect: (entry: Entry | null) => void;
   canEdit: (entry: Entry) => boolean;
   onEdit: (entry: Entry) => void;
   onStatusChange: (entry: Entry, status: string) => void;
-  uploadFor: (entry: Entry) => ReactNode;
+  onUpload: (entry: Entry, category: JobAttachmentCategory, file: File) => void;
   onDownload: (entry: Entry) => void;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('전체');
+  const [order, setOrder] = useState(() => readJobOrder(orderKey));
+  const [draggedId, setDraggedId] = useState<string>();
+  const [dropTarget, setDropTarget] = useState<{ id: string; after: boolean }>();
+  const [moveAnnouncement, setMoveAnnouncement] = useState('');
   const search = query.trim().toLowerCase();
-  const visible = jobs.filter(job => (filter === '전체' || jobStatus(job).name === filter)
-    && [job.title, ...Object.values(job.data)].join(' ').toLowerCase().includes(search)).reverse();
+  const positions = new Map(order.map((id, index) => [id, index]));
+  const ordered = [...jobs].reverse().sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1));
+  const visible = ordered.filter(job => (filter === '전체' || jobStatus(job).name === filter)
+    && [job.title, ...Object.values(job.data)].join(' ').toLowerCase().includes(search));
   const selected = jobs.find(job => job.id === selectedId);
   const active = selected ?? visible[0];
   const source = active ? safeUrl(active.data.url) : undefined;
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
+  const preparing = active && jobStatus(active).name === '준비 중';
+
+  function moveJob(id: string, targetId: string, after: boolean) {
+    const visibleIds = visible.map(job => job.id);
+    const job = visible.find(entry => entry.id === id);
+    if (!job || id === targetId) return;
+    const reordered = visibleIds.filter(visibleId => visibleId !== id);
+    const target = reordered.indexOf(targetId);
+    if (target < 0) return;
+    const position = target + Number(after);
+    reordered.splice(position, 0, id);
+    if (visibleIds.every((visibleId, index) => reordered[index] === visibleId)) return;
+
+    // Reorder the matching cards in place when a search or status filter is active.
+    const visibleSet = new Set(visibleIds);
+    let index = 0;
+    const next = ordered.map(entry => visibleSet.has(entry.id) ? reordered[index++] : entry.id);
+    setOrder(next);
+    setMoveAnnouncement(`${job.title}, ${position + 1}번째로 이동했어요.`);
+    try { localStorage.setItem(orderKey, JSON.stringify(next)); } catch { /* Keep the current view usable without storage. */ }
+  }
+
+  function endDrag() {
+    setDraggedId(undefined);
+    setDropTarget(undefined);
+  }
+
+  function findDropTarget(event: DragEvent<HTMLLIElement>, id: string) {
+    const card = event.currentTarget.getBoundingClientRect();
+    return { id, after: event.clientY >= card.top + card.height / 2 };
+  }
+
+  function allowDrop(event: DragEvent<HTMLLIElement>, id: string) {
+    if (!draggedId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    const target = draggedId !== id ? findDropTarget(event, id) : undefined;
+    setDropTarget(current => current?.id === target?.id && current?.after === target?.after ? current : target);
+  }
 
   return <div className={`${styles.board}${selected ? ` ${styles.opened}` : ''}`}>
     <section className={`panel ${styles.listPane}`} aria-label="공고 목록">
@@ -145,7 +226,24 @@ export default function JobBoard({ jobs, selectedId, today, files, onSelect, can
         </select>
       </div>
       {visible.length ? <ul className={styles.jobList}>
-        {visible.map(job => <li key={job.id}>
+        {visible.map((job, index) => <li key={job.id} className={styles.jobCard} draggable={visible.length > 1}
+          data-dragging={draggedId === job.id}
+          data-drop={dropTarget?.id === job.id ? dropTarget.after ? 'after' : 'before' : undefined}
+          onDragStart={event => {
+            if (visible.length < 2) return;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', job.title);
+            setDraggedId(job.id);
+          }}
+          onDragEnd={endDrag}
+          onDragEnter={event => allowDrop(event, job.id)}
+          onDragOver={event => allowDrop(event, job.id)}
+          onDrop={event => {
+            if (!draggedId) return;
+            event.preventDefault();
+            moveJob(draggedId, job.id, findDropTarget(event, job.id).after);
+            endDrag();
+          }}>
           <button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => onSelect(job)}>
             <span className={styles.identity}>
               <JobCompanyIcon job={job} />
@@ -153,8 +251,12 @@ export default function JobBoard({ jobs, selectedId, today, files, onSelect, can
             </span>
             <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} /></span>
           </button>
+          {visible.length > 1 && <JobOrderMenu title={job.title}
+            onMoveUp={index > 0 ? () => moveJob(job.id, visible[index - 1].id, false) : undefined}
+            onMoveDown={index < visible.length - 1 ? () => moveJob(job.id, visible[index + 1].id, true) : undefined} />}
         </li>)}
       </ul> : <p className={styles.emptyList}>{jobs.length ? '조건에 맞는 공고가 없어요.' : '아직 등록된 공고가 없어요.'}</p>}
+      <span className="sr-only" role="status">{moveAnnouncement}</span>
     </section>
 
     <div className={styles.detailPane}>
@@ -178,17 +280,17 @@ export default function JobBoard({ jobs, selectedId, today, files, onSelect, can
               <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>
               {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
             </div>
-            {editable ? <label>진행 상태
-              <select className={jobStatus(active).name === '준비 중' ? styles.preparingSelect : undefined}
+            {editable ? <label className={preparing ? styles.preparingCard : undefined}>진행 상태
+              <select className={preparing ? styles.preparingSelect : undefined}
                 value={jobStatus(active).name} onChange={event => onStatusChange(active, event.target.value)}>
                 {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
               </select>
-            </label> : <div><small>진행 상태</small><StatusBadge job={active} /></div>}
+            </label> : <div className={preparing ? styles.preparingCard : undefined}><small>진행 상태</small><StatusBadge job={active} /></div>}
           </div>
           {active.data.note && <div className={styles.note}><h3>메모</h3><p>{active.data.note}</p></div>}
         </section>
         <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
-          upload={uploadFor(active)} onDownload={onDownload} />
+          demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
       </> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{jobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고를 추가하면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>

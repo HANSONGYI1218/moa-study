@@ -10,6 +10,34 @@
 .filters > select { padding-inline: 8px; font-size: 12px; }
 .jobList, .fileList { list-style: none; margin: 0; padding: 0; }
 .jobList { display: grid; gap: 5px; }
+.jobCard { position: relative; min-width: 0; }
+.jobCard[data-dragging='true'] { opacity: .5; }
+.jobCard[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.jobCard[data-drop='before']::after { top: -3px; }
+.jobCard[data-drop='after']::after { bottom: -3px; }
+.jobCard[draggable='true'] .identity { padding-inline-end: 27px; }
+.grip {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: grab;
+}
+.grip:hover, .grip[data-popup-open] { background: var(--surface-subtle); color: var(--ink); }
+.grip:active { cursor: grabbing; }
 .jobRow {
   display: grid;
   gap: 5px;
@@ -27,7 +55,7 @@
 .company { color: var(--muted); font-weight: 600; }
 .rowMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
 .rowMeta time { text-align: end; }
-.board .preparingBadge { background: var(--red-bg); color: var(--red-ink); }
+.board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
 .summary, .filesPane { padding: 19px; }
@@ -58,6 +86,7 @@
   font-size: 13px;
 }
 .details > .deadlineCard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 10px; }
+.details > .preparingCard { background: transparent; }
 .deadlineCard > div { display: grid; gap: 6px; }
 .details small { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .details time { font-size: 14px; font-weight: 600; }
@@ -73,6 +102,9 @@
 .fileGroup h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
 .fileGroup h4 > svg { flex-shrink: 0; color: var(--accent-ink); }
 .fileGroup > p { margin-top: 7px; color: var(--muted); font-size: 12px; }
+.fileGroup .fileAdd { width: fit-content; margin: 8px 0 0; cursor: pointer; }
+.fileAdd:has(input:focus-visible) { outline: 2px solid var(--accent-outline); outline-offset: 2px; }
+.fileGroup .fileAdd[data-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .fileList > li + li { border-top: 1px solid var(--border); }
 .file { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 2px; text-align: left; }
 .file:hover { color: var(--accent-ink); }

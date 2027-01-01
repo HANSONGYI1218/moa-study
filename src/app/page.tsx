@@ -9,7 +9,7 @@ import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import ResourceBoard from '@/components/resource-board';
-import JobBoard, { JobForm, jobAttachmentCategories } from '@/components/job-board';
+import JobBoard, { JobForm } from '@/components/job-board';
 import JobCompanyIcon from '@/components/job-company-icon';
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
@@ -20,7 +20,7 @@ import { editedScrumData } from '@/lib/scrum';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
-import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
+import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
 type Modal = Kind | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
@@ -381,16 +381,12 @@ export default function Home(){
  }
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
- async function upload(event: FormEvent<HTMLFormElement>, parent: string) {
-   event.preventDefault();
-   if (busy) return;
+ async function upload(file: File, parent: string, category: string) {
+   if (busy || !file.size) return;
    if (!supabase || !workspace || !user) {
      say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');
      return;
    }
-   const form = new FormData(event.currentTarget);
-   const file = form.get('file');
-   if (!(file instanceof File) || !file.size) return;
    if (file.size > 10 * 1024 * 1024) {
      say('파일은 10MB 이하로 올려 주세요.');
      return;
@@ -400,8 +396,6 @@ export default function Home(){
      say('지원 서류를 올릴 공고를 다시 선택해 주세요.');
      return;
    }
-   const rawCategory = String(form.get('category') ?? '');
-   const category = inLibrary ? resourceCategory(rawCategory) : rawCategory || '이력서';
    const priorVersions = of('attachment').filter(entry => entry.data.parent === parent && entry.created_by === user.id
      && (inLibrary ? resourceCategory(entry.data.category) : entry.data.category) === category);
    const storage = supabase.storage.from('study-files');
@@ -521,13 +515,18 @@ export default function Home(){
    return (categoryFilter === '전체' || category === categoryFilter) && text.includes(query.trim().toLowerCase());
  }
 
- const uploadForm = (parent = 'library') => <form className="upload" onSubmit={event => void upload(event, parent)}>
-   {parent !== 'library' ? <label>파일 종류<select name="category" disabled={busy}>
-     {jobAttachmentCategories.map(value => <option key={value}>{value}</option>)}
-   </select></label> : <label>자료 구분<select name="category" defaultValue="기타" disabled={busy}>
+ function uploadLibraryFile(event: FormEvent<HTMLFormElement>) {
+   event.preventDefault();
+   const form = new FormData(event.currentTarget);
+   const file = form.get('file');
+   if (file instanceof File) void upload(file, 'library', resourceCategory(String(form.get('category') ?? '')));
+ }
+
+ const libraryUploadForm = <form className="upload" onSubmit={uploadLibraryFile}>
+   <label>자료 구분<select name="category" defaultValue="기타" disabled={busy}>
      {resourceCategories.map(category => <option key={category}>{category}</option>)}
-   </select></label>}
-   <label>파일 선택 · 최대 10MB<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx" disabled={busy} /></label>
+   </select></label>
+   <label>파일 선택 · 최대 10MB<input name="file" type="file" required accept={attachmentAccept} disabled={busy} /></label>
    <button className="button" disabled={busy || demo}>새 버전 업로드</button>
    {demo && <small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}
  </form>;
@@ -547,6 +546,7 @@ export default function Home(){
     return scheduleMemberIds(entry.data.participantIds).map(id => members.find(member => member.id === id) ?? { id, name: '스터디 멤버' });
   }
   const selectedEventAuthors = selected?.kind === 'event' ? scheduleAuthorNames(selected) : undefined;
+  const jobOrderKey = `moa-job-order:${user?.id ?? 'demo'}:${workspace?.id ?? 'demo'}`;
   const action = pageActions[page];
   const libraryItems = items.filter(entry => entry.kind === 'resource' || (entry.kind === 'attachment' && entry.data.parent === 'library'));
   const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
@@ -665,13 +665,13 @@ export default function Home(){
               <Settings size={16} aria-hidden="true" />
             </AccountMenu.Trigger>
             <AccountMenu.Portal>
-              <AccountMenu.Positioner className="account-menu-positioner" side="top" align="end" sideOffset={6}>
-                <AccountMenu.Popup className="account-menu" aria-label="환경설정">
-                  <AccountMenu.Item className="account-menu-item" onClick={() => setModal('profile')}>
+              <AccountMenu.Positioner className="action-menu-positioner" side="top" align="end" sideOffset={6}>
+                <AccountMenu.Popup className="action-menu" aria-label="환경설정">
+                  <AccountMenu.Item className="action-menu-item" onClick={() => setModal('profile')}>
                     <UserRound size={16} aria-hidden="true" />프로필 수정
                   </AccountMenu.Item>
                   <AccountMenu.Separator className="account-menu-separator" />
-                  <AccountMenu.Item className="account-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
+                  <AccountMenu.Item className="action-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
                     <LogOut size={16} aria-hidden="true" />로그아웃
                   </AccountMenu.Item>
                 </AccountMenu.Popup>
@@ -735,11 +735,12 @@ export default function Home(){
             </select>}
           </div>}
 
-        {page === 'jobs' && <JobBoard jobs={jobs} selectedId={selected?.id} today={today} files={of('attachment')}
+        {page === 'jobs' && <JobBoard key={jobOrderKey} jobs={jobs} selectedId={selected?.id} today={today} files={of('attachment')}
+          orderKey={jobOrderKey} demo={demo} busy={busy}
           onSelect={setSelected} canEdit={ownsEntry}
           onEdit={job => { if (ownsEntry(job)) { setSelected(job); setModal('job-edit'); } }}
           onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
-          uploadFor={job => uploadForm(job.id)} onDownload={file => void download(file)} />}
+          onUpload={(job, category, file) => void upload(file, job.id, category)} onDownload={file => void download(file)} />}
 
         {page === 'plan' && <>
           <div className="section-controls">
@@ -843,7 +844,7 @@ export default function Home(){
         </div>}
 
         {page === 'resources' && <>
-          {uploadOpen && uploadForm()}
+          {uploadOpen && libraryUploadForm}
           <ResourceBoard entries={libraryItems.filter(entry => matchesLibrarySearch(entry))} categories={resourceCategories}
             currentUserId={user?.id ?? 'demo'} authorOf={entryAuthor} onDownload={file => void download(file)}
             onMove={(link, category) => void update(link, { ...link.data, subject: category })} />

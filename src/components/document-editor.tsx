@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PartialBlock } from '@blocknote/core';
 import { ko } from '@blocknote/core/locales';
 import { BlockNoteView } from '@blocknote/mantine';
@@ -29,23 +29,34 @@ function readDraft(key: string): DocumentDraft | undefined {
 }
 
 const storedFilePrefix = 'moa-file:';
+const editDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
 const documentFileTypes = new Set([
   'application/pdf', 'image/png', 'image/jpeg', 'text/plain', 'text/markdown',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
-export default function DocumentEditor({ source, latestVersion, workspaceId, userId, busy, onSave, onNotice }: {
+export default function DocumentEditor({
+  source, latestVersion, workspaceId, userId, busy, canEdit, editableByMembers, savingAccess,
+  onAccessChange, contributors, lastEditedBy, lastEditedAt, onSave, onNotice,
+}: {
   source: Entry;
   latestVersion: number;
   workspaceId?: string;
   userId?: string;
   busy: boolean;
+  canEdit: boolean;
+  editableByMembers: boolean;
+  savingAccess: boolean;
+  onAccessChange?: (allowEditing: boolean) => Promise<void>;
+  contributors: ReactNode;
+  lastEditedBy: string;
+  lastEditedAt: string;
   onSave: (draft: DocumentDraft) => Promise<void>;
   onNotice: (message: string) => void;
 }) {
   const draftKey = `moa-document-draft:${userId ?? 'demo'}:${source.workspace_id}:${documentRootId(source)}`;
-  const [restoredDraft] = useState(() => readDraft(draftKey));
+  const [restoredDraft] = useState(() => canEdit ? readDraft(draftKey) : undefined);
   const [title, setTitle] = useState(restoredDraft?.title ?? (source.data.untitled === 'true' ? '' : source.title));
   const [subject, setSubject] = useState(resourceCategory(restoredDraft?.subject ?? source.data.subject));
   const [version, setVersion] = useState(restoredDraft?.version ?? documentVersion(source));
@@ -115,7 +126,7 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
     dictionary: ko,
     domAttributes: { editor: { 'aria-label': '문서 내용', role: 'textbox', 'aria-multiline': 'true' } },
     tables: { headers: true },
-    uploadFile: fileStorage && workspaceId && userId ? async file => {
+    uploadFile: canEdit && fileStorage && workspaceId && userId ? async file => {
       if (!file.size || file.size > 10 * 1024 * 1024 || !documentFileTypes.has(file.type)) {
         const message = '10MB 이하의 이미지(PNG·JPG)나 PDF·문서 파일을 올려 주세요.';
         onNotice(message);
@@ -145,6 +156,10 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
   });
 
   useEffect(() => {
+    if (!canEdit) {
+      setTitle(source.data.untitled === 'true' ? '' : source.title);
+      setSubject(resourceCategory(source.data.subject));
+    }
     function showMarkdown() {
       const markdown = restoredDraft?.content ?? source.data.content ?? '';
       if (!markdown) return;
@@ -166,14 +181,14 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
       showMarkdown();
     }
     setReady(true);
-  }, [editor, restoredDraft, source]);
+  }, [canEdit, editor, restoredDraft, source]);
 
   useEffect(() => {
     if (ready && restoredDraft) void savePending();
   }, [ready, restoredDraft, savePending]);
 
   function queueSave(nextTitle = title, nextSubject = subject, nextVersion = version) {
-    if (!ready || busy) return;
+    if (!canEdit || !ready || busy) return;
     const draft = {
       id: uid(), version: nextVersion, title: nextTitle.trim(), subject: nextSubject,
       content: editor.blocksToMarkdownLossy(), blocks: JSON.stringify(editor.document),
@@ -187,7 +202,7 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
 
   const nextVersion = Math.max(version, latestVersion) + 1;
   async function promoteVersion() {
-    if (!ready || busy || promoting || uploads) return;
+    if (!canEdit || !ready || busy || promoting || uploads) return;
     setPromoting(true);
     try {
       while (pending.current) {
@@ -211,24 +226,33 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
           event.preventDefault();
           editor.focus();
         }}
-        autoFocus={source.data.untitled === 'true'} readOnly={!ready || busy || promoting} maxLength={200} />
+        autoFocus={canEdit && source.data.untitled === 'true'} readOnly={!canEdit || !ready || busy || promoting} maxLength={200} />
       <div className="editor-meta">
         <label>문서 구분<select value={subject} onChange={event => {
           const next = resourceCategory(event.target.value);
           setSubject(next);
           queueSave(title, next);
-        }} disabled={!ready || busy || promoting}>
+        }} disabled={!canEdit || !ready || busy || promoting}>
           {resourceCategories.map(category => <option key={category}>{category}</option>)}
         </select></label>
-        <span className="pill" aria-label="현재 버전">v{version}</span>
-        <button type="button" className="button secondary compact" onClick={() => void promoteVersion()}
+        <span className="pill" aria-label="현재 버전">v{canEdit ? version : latestVersion}</span>
+        {canEdit ? <button type="button" className="button secondary compact" onClick={() => void promoteVersion()}
           aria-label={`v${nextVersion}로 올리기`} disabled={!ready || busy || promoting || uploads > 0}>
           v{nextVersion} <ArrowUp size={13} aria-hidden="true" />
-        </button>
-        <small role="status">{uploads ? '파일 올리는 중…' : saveStatus}</small>
+        </button> : <span className="pill">보기 전용</span>}
+        {contributors}
+        {onAccessChange && <label>편집 권한
+          <select aria-label="문서 편집 권한" value={editableByMembers ? 'shared' : 'default'}
+            disabled={savingAccess} onChange={event => void onAccessChange(event.target.value === 'shared')}>
+            <option value="default">기본</option>
+            <option value="shared">편집 허용</option>
+          </select>
+        </label>}
+        {canEdit && <small role="status">{uploads ? '파일 올리는 중…' : saveStatus}</small>}
       </div>
       <div className="document-block-editor">
-        <BlockNoteView editor={editor} theme={theme} editable={ready && !busy && !promoting} onChange={() => {
+        <p className="document-last-edit">{lastEditedBy} · <time dateTime={lastEditedAt}>{editDate.format(new Date(lastEditedAt))}</time> 편집</p>
+        <BlockNoteView editor={editor} theme={theme} editable={canEdit && ready && !busy && !promoting} onChange={() => {
           if (!promoting) queueSave();
         }} />
       </div>

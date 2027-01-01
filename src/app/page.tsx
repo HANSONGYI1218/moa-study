@@ -79,6 +79,7 @@ export default function Home(){
  const [search, setSearch] = useState('');
  const [loadedSpace, setLoadedSpace] = useState<string>();
  const [documentDraft, setDocumentDraft] = useState<{ entry: Entry; key: number }>();
+ const [savingDocumentAccess, setSavingDocumentAccess] = useState(false);
  const [uploadOpen, setUploadOpen] = useState(false);
  const [signingOut, setSigningOut] = useState(false);
  const params = new URLSearchParams(search);
@@ -267,22 +268,31 @@ export default function Home(){
  const documentVersions = of('document');
  const latestDocuments = new Map<string, Entry>();
  const documentRoots = new Map<string, Entry>();
+ const documentContributors = new Map<string, Map<string, Entry>>();
  for (const entry of documentVersions) {
    const rootId = documentRootId(entry);
    if (entry.id === rootId) documentRoots.set(rootId, entry);
+   const contributors = documentContributors.get(rootId) ?? new Map<string, Entry>();
+   contributors.set(entry.created_by, entry);
+   documentContributors.set(rootId, contributors);
    const previous = latestDocuments.get(rootId);
    if (!previous || documentVersion(entry) >= documentVersion(previous)) latestDocuments.set(rootId, entry);
  }
  const docs = Array.from(latestDocuments.values());
  const activeDocument = page === 'documents' && activeItemId ? latestDocuments.get(activeItemId) : undefined;
+ const activeRoot = activeDocument && documentRoots.get(documentRootId(activeDocument));
+ const ownsDocument = !!activeRoot && ownsEntry(activeRoot);
+ const allowsEditing = activeRoot?.data.editingAllowed === 'true';
+ const canEditDocument = ownsDocument || allowsEditing;
  const openingDocument = page === 'documents' && !!activeItemId && loadedSpace !== scope;
  useEffect(() => {
    setDocumentDraft(previous => {
      if (!activeDocument) return undefined;
-     if (previous && documentRootId(previous.entry) === documentRootId(activeDocument)) return previous;
+     if (previous && documentRootId(previous.entry) === documentRootId(activeDocument)
+       && (canEditDocument || previous.entry.id === activeDocument.id)) return previous;
      return { entry: activeDocument, key: (previous?.key ?? 0) + 1 };
    });
- }, [activeDocument]);
+ }, [activeDocument, canEditDocument]);
 
  function open(kind: Kind) {
    if (kind === 'document') { void createDocument(); return; }
@@ -569,6 +579,10 @@ export default function Home(){
  }
  async function saveDoc(document: Entry, draft: DocumentDraft) {
    const root = documentRootId(document);
+   const rootDocument = documentRoots.get(root);
+   if (!rootDocument || (!ownsEntry(rootDocument) && rootDocument.data.editingAllowed !== 'true')) {
+     throw Error('이 문서의 편집이 제한되어 있어요.');
+   }
    const data = {
      ...document.data,
      content: draft.content,
@@ -599,7 +613,30 @@ export default function Home(){
          return;
        }
      }
+     if (typeof error === 'object' && error && 'code' in error && error.code === '42501') {
+       void load(document.workspace_id);
+       throw Error('이 문서의 편집이 제한되어 있어요.');
+     }
      throw Error('자동 저장하지 못했어요.');
+   }
+ }
+ async function changeDocumentEditing(allowEditing: boolean) {
+   if (!activeRoot || !ownsDocument || savingDocumentAccess || allowEditing === allowsEditing) return;
+   setSavingDocumentAccess(true);
+   try {
+     if (!supabase) {
+       addItem({ ...activeRoot, data: { ...activeRoot.data, editingAllowed: String(allowEditing) } });
+       return;
+     }
+     const { data, error } = await supabase.rpc('set_document_editing', {
+       root_id: activeRoot.id, allow_editing: allowEditing,
+     }).single<Entry>();
+     if (error) throw error;
+     addItem(data);
+   } catch {
+     say('문서 편집 권한을 변경하지 못했어요.');
+   } finally {
+     setSavingDocumentAccess(false);
    }
  }
  async function ask(){if(!prompt.trim()||busy)return;setBusy(true);setAnswer('');try{const session=await supabase?.auth.getSession();const res=await fetch('/api/agent',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session?.data.session?.access_token??''}`},body:JSON.stringify({prompt,workspaceId:workspace?.id})});const data=await res.json();if(!res.ok)throw Error(data.error);setAnswer(data.answer);}catch(err){say(err instanceof Error?err.message:'요청을 처리하지 못했어요.');}finally{setBusy(false);}}
@@ -620,6 +657,12 @@ export default function Home(){
 
  function entryAuthor(entry: Entry) {
    return { name: authorName(entry), avatarUrl: profiles?.get(entry.created_by)?.avatar_url };
+ }
+ function documentParticipants(entry: Entry): Member[] {
+   return Array.from(documentContributors.get(documentRootId(entry))?.values() ?? [], contributor => ({
+     id: contributor.created_by,
+     ...entryAuthor(contributor),
+   }));
  }
 
  function matchesLibrarySearch(entry: Entry, categoryFilter = '전체') {
@@ -982,7 +1025,12 @@ export default function Home(){
         </>}
 
         {page === 'documents' && (activeDocument && readyDocument ?
-          <DocumentEditor key={readyDocument.key} source={readyDocument.entry} latestVersion={documentVersion(activeDocument)}
+          <DocumentEditor key={`${readyDocument.key}:${canEditDocument}`}
+            source={canEditDocument ? readyDocument.entry : activeDocument} latestVersion={documentVersion(activeDocument)}
+            canEdit={canEditDocument} editableByMembers={allowsEditing} savingAccess={savingDocumentAccess}
+            onAccessChange={ownsDocument ? changeDocumentEditing : undefined}
+            contributors={<ParticipantAvatars members={documentParticipants(activeDocument)} label="편집 참여자" />}
+            lastEditedBy={authorName(activeDocument)} lastEditedAt={activeDocument.created_at}
             workspaceId={workspace?.id} userId={user?.id} busy={busy}
             onSave={draft => saveDoc(activeDocument, draft)} onNotice={say} />
           : activeDocument || openingDocument ? <div role="status">문서를 불러오는 중이에요…</div> : <section aria-label="스터디 문서">
@@ -997,7 +1045,10 @@ export default function Home(){
                 <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
                 <span className="document-card-footer">
                   <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
-                  <small className="document-card-credit">v{documentVersion(doc)} · {doc.data.byline?.trim() || authorName(documentRoots.get(documentRootId(doc)) ?? doc)}</small>
+                  <span className="document-card-credit">
+                    <small>v{documentVersion(doc)}</small>
+                    <ParticipantAvatars members={documentParticipants(doc)} label="편집 참여자" />
+                  </span>
                 </span>
               </button>
             </li>)}
@@ -1116,9 +1167,9 @@ function Brand() {
   return <span className="brand"><span className="brand-icon"><Clover size={25} /></span><strong>모아</strong></span>;
 }
 
-function ParticipantAvatars({ members }: { members: Member[] }) {
+function ParticipantAvatars({ members, label = '참여 인원' }: { members: Member[]; label?: string }) {
   if (!members.length) return null;
-  const names = `참여 인원 ${members.length}명 · ${members.map(member => member.name).join(', ')}`;
+  const names = `${label} ${members.length}명 · ${members.map(member => member.name).join(', ')}`;
   const remaining = members.length - 3;
   return <span className="schedule-participants" role="img" aria-label={names} title={names}>
     {members.slice(0, 3).map(member => <ProfileAvatar key={member.id} name={member.name} src={member.avatarUrl} />)}

@@ -344,6 +344,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .page-heading h1 { font-size: 23px; font-weight: 800; }
 .page-heading p { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .page-heading > .button { flex-shrink: 0; }
+.page-heading-actions { display: flex; flex-shrink: 0; gap: 8px; }
 .date-label { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; margin-top: 5px; }
 
 .panel, .messenger { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }

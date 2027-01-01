@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Paperclip, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -664,7 +664,12 @@ export default function Home(){
         {demo && <div className="demo-banner"><span>데모 공간 · 변경 사항은 이 브라우저에 저장돼요.</span><button className="text-button" onClick={() => setModal('connection')}>연결 안내 <ArrowUpRight size={14} /></button></div>}
         {page !== 'home' && <div className="page-heading">
           <div><h1>{currentPage[1]}</h1><p>{pageDescriptions[page]}</p></div>
-          {actionButton}
+          {page === 'resources' ? <div className="page-heading-actions">
+            <button type="button" className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}>
+              <Upload size={16} aria-hidden="true" />업로드
+            </button>
+            {actionButton}
+          </div> : actionButton}
         </div>}
 
         {page === 'home' && <HomeDashboard
@@ -682,7 +687,6 @@ export default function Home(){
             {page !== 'resources' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
               {['전체', ...(page === 'jobs' ? jobStatuses : resourceCategories)].map(value => <option key={value}>{value}</option>)}
             </select>}
-            {page === 'resources' && <button className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(!uploadOpen)}><Folder size={16} />파일 올리기</button>}
           </div>}
 
         {page === 'jobs' && <section className="panel list-panel">

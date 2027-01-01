@@ -26,7 +26,14 @@
 .workbench { display: grid; gap: 14px; align-items: start; }
 .jobSidebar { min-width: 0; padding: 15px; }
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-bottom: 12px; }
+.filters :global(.search) { gap: 5px; padding-inline: 7px; }
+.filters :global(.search) > svg { flex-shrink: 0; }
+.filters :global(.search) input { padding-inline-end: 0; font-size: 12px; }
+.filters input::placeholder { font-size: 11px; }
+.filters :global(.search):has(input:focus-visible) { border-color: var(--muted); }
+.filters input:focus-visible { outline: none; }
 .filters > select { padding-inline: 8px; font-size: 12px; }
+.filters > select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 .jobList, .fileList { list-style: none; margin: 0; padding: 0; }
 .jobList { display: grid; gap: 5px; }
 .jobCard { position: relative; min-width: 0; }

@@ -64,6 +64,52 @@
 .detailActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .detailTitle h2 { margin-top: 3px; font-size: 23px; overflow-wrap: anywhere; }
 .back { display: none; }
+.progress {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.progress li {
+  --step-color: var(--accent-ink);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.progress li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  inset-inline-start: calc(50% + 12px);
+  width: calc(100% - 24px);
+  height: 2px;
+  background: var(--border);
+}
+.stepMarker {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+}
+.progress li[data-passed='true']::after { background: var(--accent-ink); }
+.progress li[data-passed='true'] .stepMarker { border-color: var(--accent-ink); color: var(--accent-ink); }
+.progress li[data-preparing='true'] { --step-color: var(--red-ink); }
+.progress li[aria-current='step'] { color: var(--step-color); font-weight: 700; }
+.progress li[aria-current='step'] .stepMarker { border-color: var(--step-color); }
+.progress li[aria-current='step'] .stepMarker::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--step-color);
+}
 .details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

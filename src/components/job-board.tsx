@@ -2,7 +2,7 @@
 
 import { useState, type DragEvent, type FormEventHandler } from 'react';
 import { Menu } from '@base-ui/react/menu';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, GripVertical, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
 import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
 import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
@@ -57,6 +57,19 @@ function JobOrderMenu({ title, onMoveUp, onMoveDown }: { title: string; onMoveUp
 function StatusBadge({ job }: { job: Entry }) {
   const { name, tone } = jobStatus(job);
   return <span className={`status-pill ${tone}`}><span aria-hidden="true" />{name}</span>;
+}
+
+function JobProgress({ job }: { job: Entry }) {
+  const current = jobStatuses.indexOf(jobStatus(job));
+  return <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
+    {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
+      data-passed={index < current} data-preparing={name === '준비 중'}>
+      <span className={styles.stepMarker} aria-hidden="true">
+        {index < current && <Check size={14} strokeWidth={2.5} />}
+      </span>
+      <span>{name}</span>
+    </li>)}
+  </ol>;
 }
 
 function Deadline({ job, today }: { job: Entry; today: string }) {
@@ -275,6 +288,7 @@ export default function JobBoard({ jobs, selectedId, today, files, orderKey, dem
               {source && <a className="button secondary" href={source} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15} aria-hidden="true" /></a>}
             </div>
           </div>
+          <JobProgress job={active} />
           <div className={styles.details}>
             <div className={styles.deadlineCard}>
               <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>

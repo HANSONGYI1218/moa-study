@@ -60,6 +60,12 @@
 .nearest { background: var(--accent); }
 .nearest .dday, .nearest strong, .nearest .meta { color: #fff; }
 
+.entries > .jobDeadlineRow { grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; min-height: 56px; }
+.jobDeadlineInfo { min-width: 0; }
+.jobDeadlineInfo > :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobDeadlineWhen { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.jobDeadlineWhen .jobDueSoon { color: var(--warning-ink); }
+
 .columns { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 .side { display: grid; gap: 32px; min-width: 0; }
 
@@ -106,6 +112,7 @@
   .dday { grid-row: 1 / 3; align-self: center; margin: 0; font-size: 28px; letter-spacing: -1px; }
   .members { padding: 2px 16px; }
   .emptyDeadline .emptyPanel { min-height: 0; flex-direction: row; justify-content: flex-start; }
+  .jobDeadlineWhen { gap: 5px; }
 }
 
 .scheduleDot { margin-right: 5px; }

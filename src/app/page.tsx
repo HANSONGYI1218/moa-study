@@ -618,7 +618,7 @@ export default function Home(){
         {page === 'home' && <HomeDashboard
           today={today} me={{ id: user?.id ?? 'demo', name: currentName }} profiles={profiles}
           tasks={tasks} scrums={of('scrum')} upcoming={upcoming} recent={recent} kindLabels={labels}
-          onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')}
+          onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')} onOpenJobs={() => navigate('jobs')}
           onOpenPlan={view => { setPlanView(view); navigate('plan'); }}
           onToggleTask={task => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}
         />}

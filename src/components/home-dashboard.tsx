@@ -21,19 +21,21 @@ type Props = {
   onAdd: (kind: Kind) => void;
   onOpen: (entry: Entry) => void;
   onOpenCalendar: () => void;
+  onOpenJobs: () => void;
   onOpenPlan: (view: 'board' | 'scrum') => void;
   onToggleTask: (task: Entry) => void;
 };
 
 const quickAdd: [Kind, string][] = [['task', '할 일'], ['scrum', '스크럼'], ['job', '공고'], ['event', '일정'], ['resource', '자료'], ['document', '문서']];
-const deadlineLimit = 4;
+const upcomingLimit = 4;
 const isDone = (task: Entry) => task.data.status === '완료';
 
 export default function HomeDashboard(props: Props) {
   const { today, me, profiles, tasks, scrums, recent, onAdd, onOpen, onOpenPlan } = props;
 
-  // A deadline stops mattering once the application is in.
-  const deadlines = props.upcoming.filter(e => e.kind !== 'job' || !['지원 완료', '면접 중', '완료'].includes(e.data.status)).slice(0, deadlineLimit);
+  const scheduledEvents = props.upcoming.filter(entry => entry.kind === 'event').slice(0, upcomingLimit);
+  const jobDeadlines = props.upcoming.filter(entry => entry.kind === 'job' && !['지원 완료', '면접 중', '완료'].includes(entry.data.status))
+    .slice(0, upcomingLimit);
 
   const myTasks = tasks.filter(t => t.created_by === me.id && t.data.date);
   const overdue = myTasks.filter(t => t.data.date < today && !isDone(t)).sort((a, b) => a.data.date.localeCompare(b.data.date));
@@ -70,29 +72,47 @@ export default function HomeDashboard(props: Props) {
 
     <Section title="곧 다가와요" action={{ label: '캘린더 보기', onClick: props.onOpenCalendar }}>
       <div className={styles.deadlines}>
-        {deadlines.map((e, i) => {
+        {scheduledEvents.map((e, i) => {
           const days = daysUntil(e.data.date, today);
           return <button type="button" key={e.id} onClick={() => onOpen(e)}
             className={`${styles.deadline} ${i === 0 ? styles.nearest : ''} ${days <= 3 ? styles.soon : ''}`}>
             <span className={styles.dday}>{days < 0 ? '진행 중' : days > 0 ? `D-${days}` : '오늘'}</span>
             <strong>{e.title}</strong>
             <span className={styles.meta}>
-              {e.kind === 'event' && <span className={`schedule-swatch schedule-tone-${scheduleTone(e)} ${styles.scheduleDot}`} aria-hidden="true" />}
-              {e.kind === 'job' ? `${e.data.company} 지원 마감` : scheduleCategory(e.data.category)}, {scheduleDates(e)}
+              <span className={`schedule-swatch schedule-tone-${scheduleTone(e)} ${styles.scheduleDot}`} aria-hidden="true" />
+              {scheduleCategory(e.data.category)}, {scheduleDates(e)}
             </span>
           </button>;
         })}
-        {deadlines.length < deadlineLimit && <div className={styles.emptyDeadline}>
-          <EmptyPanel icon={<CalendarDays size={20} />} text={deadlines.length ? '다른 일정을 등록해 보세요.' : '예정된 일정이 없어요.'}>
+        {scheduledEvents.length < upcomingLimit && <div className={styles.emptyDeadline}>
+          <EmptyPanel icon={<CalendarDays size={20} />} text={scheduledEvents.length ? '다른 일정을 등록해 보세요.' : '예정된 일정이 없어요.'}>
             <button type="button" className="text-button" onClick={() => onAdd('event')}><Plus size={16} />일정 추가</button>
           </EmptyPanel>
         </div>}
-        {!deadlines.length && <div className={styles.emptyDeadline}>
-          <EmptyPanel icon={<BriefcaseBusiness size={20} />} text="다가오는 공고 마감이 없어요.">
-            <button type="button" className="text-button" onClick={() => onAdd('job')}><Plus size={16} />공고 등록</button>
-          </EmptyPanel>
-        </div>}
       </div>
+    </Section>
+
+    <Section title="공고 마감" action={{ label: '공고 보드 보기', onClick: props.onOpenJobs }}>
+      {jobDeadlines.length ? <div className={styles.entries}>
+        {jobDeadlines.map(job => {
+          const days = daysUntil(job.data.date, today);
+          return <button type="button" key={job.id} onClick={() => onOpen(job)}
+            className={`schedule-row schedule-tone-${scheduleTone(job)} ${styles.jobDeadlineRow}`}>
+            <span className="schedule-swatch" aria-hidden="true" />
+            <span className={styles.jobDeadlineInfo}>
+              <strong>{job.title}</strong>
+              {job.data.company && <small>{job.data.company}</small>}
+            </span>
+            <span className={styles.jobDeadlineWhen}>
+              <time dateTime={job.data.date}>{scheduleDates(job)}</time>
+              <span className={`pill${days <= 3 ? ` ${styles.jobDueSoon}` : ''}`}>{days > 0 ? `D-${days}` : '오늘'}</span>
+              <ArrowRight size={15} className={styles.recentArrow} aria-hidden="true" />
+            </span>
+          </button>;
+        })}
+      </div> : <EmptyPanel icon={<BriefcaseBusiness size={20} />} text="다가오는 공고 마감이 없어요.">
+        <button type="button" className="text-button" onClick={() => onAdd('job')}><Plus size={16} />공고 등록</button>
+      </EmptyPanel>}
     </Section>
 
     <div className={styles.columns}>

@@ -35,9 +35,10 @@ const documentFileTypes = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
-export default function DocumentEditor({ source, latestVersion, workspaceId, userId, busy, onSave, onNotice }: {
+export default function DocumentEditor({ source, latestVersion, author, workspaceId, userId, busy, onSave, onNotice }: {
   source: Entry;
   latestVersion: number;
+  author: string;
   workspaceId?: string;
   userId?: string;
   busy: boolean;
@@ -220,7 +221,7 @@ export default function DocumentEditor({ source, latestVersion, workspaceId, use
         }} disabled={!ready || busy || promoting}>
           {resourceCategories.map(category => <option key={category}>{category}</option>)}
         </select></label>
-        <span className="pill" aria-label="현재 버전">v{version}</span>
+        <span className="pill" aria-label={`현재 버전 v${version}, 작성자 ${author}`}>v{version} · {author}</span>
         <button type="button" className="button secondary compact" onClick={() => void promoteVersion()}
           aria-label={`v${nextVersion}로 올리기`} disabled={!ready || busy || promoting || uploads > 0}>
           v{nextVersion} <ArrowUp size={13} aria-hidden="true" />

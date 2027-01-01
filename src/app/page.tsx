@@ -644,6 +644,7 @@ export default function Home(){
  </form>;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
   const readyDocument = activeDocument && documentDraft && documentRootId(documentDraft.entry) === activeItemId ? documentDraft : undefined;
+  const documentAuthor = activeDocument && authorName(documentVersions.find(entry => entry.id === activeItemId) ?? activeDocument);
   const documentPageName = activeDocument?.data.untitled === 'true' ? '새 문서' : activeDocument?.title;
   const members = Array.from(profiles ?? [])
     .filter(([id]) => id !== user?.id)
@@ -981,6 +982,7 @@ export default function Home(){
 
         {page === 'documents' && (activeDocument && readyDocument ?
           <DocumentEditor key={readyDocument.key} source={readyDocument.entry} latestVersion={documentVersion(activeDocument)}
+            author={documentAuthor ?? '스터디 멤버'}
             workspaceId={workspace?.id} userId={user?.id} busy={busy}
             onSave={draft => saveDoc(activeDocument, draft)} onNotice={say} />
           : activeDocument || openingDocument ? <div role="status">문서를 불러오는 중이에요…</div> : <section aria-label="스터디 문서">

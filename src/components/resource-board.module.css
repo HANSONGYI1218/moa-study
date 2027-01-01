@@ -8,9 +8,9 @@
 .blue { background: var(--blue-bg); color: var(--blue-ink); }
 .amber { background: var(--amber-bg); color: var(--amber-ink); }
 .pink { background: var(--pink-bg); color: var(--pink-ink); }
-.card { position: relative; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 7px 6px; }
+.card { --card-highlight-radius: 8px; position: relative; display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 7px 6px; }
 .card + .card { border-top: 1px solid var(--border); }
-.card:hover { background: var(--surface-subtle); }
+.card:hover { border-radius: var(--card-highlight-radius); background: var(--surface-subtle); }
 .card > svg { flex-shrink: 0; color: var(--muted); }
 .movable { cursor: grab; }
 .dragging { opacity: .45; }
@@ -20,7 +20,7 @@
 /* The title's hit area covers the whole card. */
 .text a::after, .text button::after { content: ''; position: absolute; inset: 0; }
 .text a:focus-visible, .text button:focus-visible { outline: none; }
-.text a:focus-visible::after, .text button:focus-visible::after { outline: 2px solid var(--accent-outline); }
+.text a:focus-visible::after, .text button:focus-visible::after { border-radius: var(--card-highlight-radius); outline: 2px solid var(--accent-outline); }
 .text p { color: var(--muted); font-size: 13px; }
 .move { position: relative; z-index: 1; display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 7px; color: var(--muted); }
 .move:hover, .move:focus-within { background: var(--accent-soft); color: var(--accent-ink); }

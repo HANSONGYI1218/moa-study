@@ -448,6 +448,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .scrum-card-head { align-items: flex-start; flex-wrap: wrap; }
 .scrum-card-controls, .scrum-card-actions, .scrum-delete-actions { display: flex; align-items: center; gap: 9px; }
 .scrum-card-controls { flex-direction: column; align-items: flex-end; gap: 4px; margin-inline-start: auto; }
+.scrum-card-actions .scrum-edit-action { color: var(--muted); }
 .scrum-card-actions .scrum-delete-action { color: var(--warning-ink); }
 .scrum-delete-actions { justify-content: flex-end; }
 .scrum-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); padding-top: 13px; gap: 12px; }

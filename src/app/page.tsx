@@ -734,7 +734,7 @@ export default function Home(){
                 </div>
                 <div className="scrum-card-controls">
                   {ownsEntry(scrum) && <div className="scrum-card-actions">
-                    <button type="button" className="text-button" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
+                    <button type="button" className="text-button scrum-edit-action" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
                       <Pencil size={14} aria-hidden="true" />수정하기
                     </button>
                     <button type="button" className="text-button scrum-delete-action" onClick={() => openScrumAction(scrum, 'scrum-delete')}>

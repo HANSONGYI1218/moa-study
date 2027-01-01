@@ -445,11 +445,22 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .task-status-select > select { width: 100%; padding-inline-start: 23px; }
 .task-status-dot { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .column-empty { padding: 20px 6px; text-align: center; color: var(--muted); font-size: 12px; }
-.scrum-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.scrum-card-head { align-items: flex-start; flex-wrap: wrap; }
+.scrum-card-controls, .scrum-card-actions, .scrum-delete-actions { display: flex; align-items: center; gap: 9px; }
+.scrum-card-controls { flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
+.scrum-card-actions .scrum-delete-action { color: var(--warning-ink); }
+.scrum-delete-actions { justify-content: flex-end; }
 .scrum-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); padding-top: 13px; gap: 12px; }
 .scrum-body > div { background: var(--surface-subtle); padding: 11px; border-radius: 7px; }
-.scrum-body strong { color: var(--accent-ink); font-size: 12px; }
+.scrum-field-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; }
+.scrum-field-title > svg { flex-shrink: 0; color: var(--accent-ink); }
 .scrum-body p { white-space: pre-wrap; margin-top: 3px; font-size: 13px; }
+.scrum-checklist { display: grid; gap: 2px; margin: 5px 0 0; padding: 0; list-style: none; }
+.scrum-checklist label { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 4px 0; font-weight: 400; }
+.scrum-checklist label:has(input:enabled) { cursor: pointer; }
+.scrum-checklist input { flex: 0 0 auto; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--accent); }
+.scrum-checklist label > span { min-width: 0; overflow-wrap: anywhere; }
+.scrum-checklist input:checked + span { color: var(--muted); text-decoration: line-through; }
 
 .calendar-page { display: flex; flex-direction: column; min-height: 100dvh; }
 .calendar-page > .content { display: flex; flex: 1; flex-direction: column; width: 100%; }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy, Pencil } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Folder, Paperclip, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -13,17 +13,22 @@ import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
 import ScheduleFields from '@/components/schedule-fields';
+import ScrumBody, { ScrumFields } from '@/components/scrum-fields';
+import { editedScrumData } from '@/lib/scrum';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'event-edit' | 'profile' | 'workspace' | 'invite' | 'connection';
+type Modal = Kind | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
-const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류', scrum: '분류' };
-const modalLabels: Partial<Record<Modal, string>> = { 'event-edit': '일정 수정', profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내' };
+const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류' };
+const modalLabels: Partial<Record<Modal, string>> = {
+  'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
+  profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내',
+};
 const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
 const taskStatuses = [
   { label: '할 일', tone: 'todo' },
@@ -73,6 +78,8 @@ export default function Home(){
  const currentAvatar = user ? profiles?.get(user.id)?.avatar_url : undefined;
  const demo=!supabase; const today=dateKey();
  const editingEvent = modal === 'event-edit' && selected?.kind === 'event' ? selected : undefined;
+ const editingScrum = modal === 'scrum-edit' && selected?.kind === 'scrum' ? selected : undefined;
+ const editingEntry = editingEvent ?? editingScrum;
  const say=(s:string)=>setNotice(s);
  const loadRequest = useRef(0);
  const arrivedWhileLoading = useRef<Entry[]>([]);
@@ -170,13 +177,24 @@ export default function Home(){
    return entry;
  }
  async function saveEntryChanges(entry: Entry, changes: { data: Entry['data']; title?: string }) {
+   const isScrum = entry.kind === 'scrum';
+   const patch = isScrum ? { ...changes, data: { ...changes.data, scrumVersion: uid() } } : changes;
    if (!supabase) {
-     const saved = { ...entry, ...changes };
+     const saved = { ...entry, ...patch };
      addItem(saved);
      return saved;
    }
-   const { data: saved, error } = await supabase.from('entries').update(changes)
-     .eq('id', entry.id).eq('workspace_id', entry.workspace_id).select().single<Entry>();
+   const request = supabase.from('entries').update(patch).eq('id', entry.id).eq('workspace_id', entry.workspace_id);
+   if (isScrum) {
+     const version = entry.data.scrumVersion;
+     if (version) request.eq('data->>scrumVersion', version);
+     else request.is('data->>scrumVersion', null);
+   }
+   const { data: saved, error } = await request.select().single<Entry>();
+   if (isScrum && error?.code === 'PGRST116') {
+     if (workspace?.id === entry.workspace_id) await load(entry.workspace_id);
+     throw Error('스크럼이 변경됐어요. 항목을 다시 확인해 주세요.');
+   }
    if (error) throw error;
    addItem(saved);
    return saved;
@@ -184,8 +202,9 @@ export default function Home(){
  async function update(entry: Entry, data: Entry['data']) {
    try {
      await saveEntryChanges(entry, { data });
-   } catch {
-     say('수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');
+   } catch (error) {
+     say(entry.kind === 'scrum' && error instanceof Error
+       ? error.message : '수정하지 못했어요. 본인이 작성한 항목인지 확인해 주세요.');
    }
  }
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
@@ -195,13 +214,42 @@ export default function Home(){
  const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
  function open(kind:Kind){setSelected(null);setModal(kind);}
- function canEditEvent(entry: Entry) {
-   return entry.kind === 'event' && entry.workspace_id === (workspace?.id ?? 'demo')
+ function ownsEntry(entry: Entry) {
+   return entry.workspace_id === (workspace?.id ?? 'demo')
      && entry.created_by === (user?.id ?? (demo ? 'demo' : undefined));
+ }
+ function canEditEvent(entry: Entry) {
+   return entry.kind === 'event' && ownsEntry(entry);
+ }
+ function openScrumAction(entry: Entry, action: 'scrum-edit' | 'scrum-delete') {
+   if (entry.kind !== 'scrum' || !ownsEntry(entry)) return;
+   setSelected(entry);
+   setModal(action);
+ }
+ async function deleteScrum() {
+   if (modalBusy || modal !== 'scrum-delete' || selected?.kind !== 'scrum' || !ownsEntry(selected)) return;
+   const entry = selected;
+   setBusy(true);
+   try {
+     if (supabase) {
+       const { error } = await supabase.from('entries').delete().eq('id', entry.id)
+         .eq('workspace_id', entry.workspace_id).eq('kind', 'scrum').select('id').single();
+       if (error) throw error;
+     }
+     setItems(current => current.filter(item => item.id !== entry.id));
+     if (workspace?.id === entry.workspace_id) void load(entry.workspace_id);
+     setSelected(null);
+     setModal(null);
+     say('스크럼을 삭제했어요.');
+   } catch {
+     say('스크럼을 삭제하지 못했어요. 다시 시도해 주세요.');
+   } finally {
+     setBusy(false);
+   }
  }
  async function submit(event: FormEvent<HTMLFormElement>) {
    event.preventDefault();
-   if (busy || !modal || modal === 'profile' || modal === 'workspace' || modal === 'invite' || modal === 'connection') return;
+   if (busy || !modal || modal === 'scrum-delete' || modal === 'profile' || modal === 'workspace' || modal === 'invite' || modal === 'connection') return;
 
    const form = new FormData(event.currentTarget);
    const data: Record<string, string> = {};
@@ -211,12 +259,15 @@ export default function Home(){
    const { title } = data;
    delete data.title;
    if (!title) return;
-   const kind = modal === 'event-edit' ? 'event' : modal;
+   const kind = modal === 'event-edit' ? 'event' : modal === 'scrum-edit' ? 'scrum' : modal;
 
    setBusy(true);
    try {
-     const original = editingEvent && items.find(entry => entry.id === editingEvent.id && canEditEvent(entry));
-     if (modal === 'event-edit' && !original) throw Error('수정할 수 있는 일정을 찾지 못했어요.');
+     const original = editingEntry && items.find(entry => entry.id === editingEntry.id && entry.kind === kind && ownsEntry(entry));
+     if ((modal === 'event-edit' || modal === 'scrum-edit') && !original) throw Error('수정할 항목을 다시 열어 주세요.');
+     if (editingScrum && original?.data.scrumVersion !== editingScrum.data.scrumVersion) {
+       throw Error('스크럼이 변경됐어요. 수정 창을 다시 열어 주세요.');
+     }
      if (!original && kind !== 'document') data.author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (kind === 'event') {
@@ -250,9 +301,11 @@ export default function Home(){
      if (subjectLabels[kind]) data.subject = resourceCategory(data.subject);
      if (kind === 'scrum') setPlanView('scrum');
      if (original) {
-       const saved = await saveEntryChanges(original, { title, data: { ...original.data, ...data } });
-       setSelected(saved);
-       setModal('event');
+       const saved = await saveEntryChanges(original, {
+         title, data: kind === 'scrum' ? editedScrumData(original.data, data) : { ...original.data, ...data },
+       });
+       setSelected(kind === 'event' ? saved : null);
+       setModal(kind === 'event' ? 'event' : null);
      } else if (kind === 'document') {
        const id = uid();
        await add('document', title, { ...data, parent: id, version: '1' }, id);
@@ -672,21 +725,24 @@ export default function Home(){
             </section>)}
           </div> : <div className="scrum-feed">
             {of('scrum').slice().reverse().map(scrum => <article className="panel" key={scrum.id}>
-              <div className="panel-head">
+              <div className="panel-head scrum-card-head">
                 <div className="row-identity">
                   <span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span>
                   <div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div>
                 </div>
-                <div className="scrum-meta">
-                  <span className="pill">{resourceCategory(scrum.data.subject)}</span>
+                <div className="scrum-card-controls">
                   {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
+                  {ownsEntry(scrum) && <div className="scrum-card-actions">
+                    <button type="button" className="text-button" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
+                      <Pencil size={14} aria-hidden="true" />수정하기
+                    </button>
+                    <button type="button" className="text-button scrum-delete-action" onClick={() => openScrumAction(scrum, 'scrum-delete')}>
+                      <Trash2 size={14} aria-hidden="true" />삭제
+                    </button>
+                  </div>}
                 </div>
               </div>
-              <div className="scrum-body">
-                <div><strong>어제 한 일</strong><p>{scrum.data.yesterday || '—'}</p></div>
-                <div><strong>오늘 할 일</strong><p>{scrum.data.today || '—'}</p></div>
-                <div><strong>막힌 점</strong><p>{scrum.data.blocker || '없어요'}</p></div>
-              </div>
+              <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? data => update(scrum, data) : undefined} />
             </article>)}
             {!of('scrum').length && <div className="panel"><Empty text="오늘의 첫 스크럼을 남겨 보세요." /></div>}
           </div>}
@@ -844,7 +900,13 @@ export default function Home(){
            초대 코드 재발급
          </button>}
        </div>
-     </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'connection' ?
+     </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'scrum-delete' ? (selected?.kind === 'scrum' ? <>
+       <p>‘{selected.title}’ 스크럼을 삭제할까요?</p>
+       <div className="scrum-delete-actions">
+         <button type="button" className="button secondary" onClick={() => setModal(null)} disabled={modalBusy}>취소</button>
+         <button type="button" className="button danger" onClick={deleteScrum} disabled={modalBusy}>{busy ? '삭제 중…' : '삭제하기'}</button>
+       </div>
+     </> : <p>삭제할 스크럼을 다시 열어 주세요.</p>) : modal === 'connection' ?
        <p>현재는 로컬 데모입니다. .env.local에 Supabase 연결 정보를 넣고 schema.sql을 실행하면 공동 사용 모드로 전환됩니다.</p>
      : modal === 'event' && selected?.kind === 'event' ? <div className="event-detail">
        <h3>{selected.title}</h3>
@@ -860,10 +922,10 @@ export default function Home(){
            <Pencil size={16} aria-hidden="true" />일정 수정
          </button>
        </div>}
-     </div> : modal === 'event-edit' && !editingEvent ? <p>수정할 일정을 다시 열어 주세요.</p>
-     : <form onSubmit={submit} key={editingEvent?.id ?? modal}>
-       <label>제목<input name="title" defaultValue={editingEvent?.title} required maxLength={200}
-         placeholder={modal === 'scrum' ? '예: 송이의 오늘 기록' : '제목을 입력해 주세요'} /></label>
+     </div> : ((modal === 'event-edit' || modal === 'scrum-edit') && !editingEntry) ? <p>수정할 항목을 다시 열어 주세요.</p>
+     : <form onSubmit={submit} key={editingEntry?.id ?? modal}>
+       <label>제목<input name="title" defaultValue={modal === 'scrum' ? today : editingEntry?.title} required maxLength={200}
+         placeholder="제목을 입력해 주세요" /></label>
        {modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
        {subjectLabels[modal] && <label>{subjectLabels[modal]}
          <select name="subject" defaultValue="기타" disabled={busy}>
@@ -871,13 +933,15 @@ export default function Home(){
          </select>
        </label>}
        {modal==='resource'&&<label>자료 링크<input name="url" type="url" required placeholder="https://"/></label>}
-       {(modal === 'task' || modal === 'scrum') && <label>{modal === 'scrum' ? '마감 날짜' : '날짜'}
-         <input name="date" type="date" defaultValue={today} required />
+       {(modal === 'task' || modal === 'scrum' || modal === 'scrum-edit') && <label>{modal === 'task' ? '날짜' : '마감 날짜'}
+         <input name="date" type="date" defaultValue={editingScrum?.data.date || today} required />
        </label>}
        {(modal === 'event' || modal === 'event-edit') && <ScheduleFields initialDate={today} existingEvent={editingEvent}
          members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
        {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
-       {modal==='scrum'?<>{[['yesterday','어제 한 일'],['today','오늘 할 일'],['blocker','막힌 점']].map(([name,label])=><label key={name}>{label}<textarea name={name} maxLength={5000}/></label>)}</>:<label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} defaultValue={editingEvent?.data.note} maxLength={modal==='document'?100000:5000}/></label>}<button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></form>}
+       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy} /> : <label>{modal==='document'?'내용 · Markdown':'메모'}<textarea name={modal==='document'?'content':'note'} defaultValue={editingEvent?.data.note} maxLength={modal==='document'?100000:5000}/></label>}
+       <button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button>
+     </form>}
    </section>
  </div>}
  {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}

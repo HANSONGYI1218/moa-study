@@ -19,7 +19,7 @@ import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, us
 import ScheduleFields from '@/components/schedule-fields';
 import ScrumBody, { ScrumFields } from '@/components/scrum-fields';
 import { editedScrumData } from '@/lib/scrum';
-import { relatedDocumentIds } from '@/lib/job';
+import { jobDeadlineDateTime, relatedDocumentIds } from '@/lib/job';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
@@ -711,6 +711,16 @@ export default function Home(){
     <Plus size={17} aria-hidden="true" />{action.label}
   </button>;
   const visibleDocs = docs.filter(entry => matchesLibrarySearch(entry, filter));
+  const jobsByDocument = new Map<string, Entry[]>();
+  if (page === 'documents' && !activeDocument) {
+    for (const job of jobs) {
+      for (const rootId of relatedDocumentIds(job)) {
+        const linkedJobs = jobsByDocument.get(rootId) ?? [];
+        linkedJobs.push(job);
+        jobsByDocument.set(rootId, linkedJobs);
+      }
+    }
+  }
   const recent = workspaceItems.filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
   const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
@@ -1036,23 +1046,39 @@ export default function Home(){
             onSave={draft => saveDoc(activeDocument, draft)} onNotice={say} />
           : activeDocument || openingDocument ? <div role="status">문서를 불러오는 중이에요…</div> : <section aria-label="스터디 문서">
           {visibleDocs.length ? <ul className="document-grid" role="list">
-            {visibleDocs.slice().reverse().map(doc => <li key={documentRootId(doc)}>
-              <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
-                <span className="document-card-header">
-                  <span className="tile-icon violet"><FileText size={19} aria-hidden="true" /></span>
-                  <span className="pill">{resourceCategory(doc.data.subject)}</span>
-                </span>
-                <strong>{doc.title}</strong>
-                <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
-                <span className="document-card-footer">
-                  <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
-                  <span className="document-card-credit">
-                    <small>v{documentVersion(doc)}</small>
-                    <ParticipantAvatars members={documentParticipants(doc)} label="편집 참여자" />
+            {visibleDocs.slice().reverse().map(doc => {
+              const rootId = documentRootId(doc);
+              const linkedJobs = jobsByDocument.get(rootId);
+              return <li className="document-tile" key={rootId}>
+                <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
+                  <span className="document-card-header">
+                    <span className="tile-icon violet"><FileText size={19} aria-hidden="true" /></span>
+                    <span className="pill">{resourceCategory(doc.data.subject)}</span>
                   </span>
-                </span>
-              </button>
-            </li>)}
+                  <strong>{doc.title}</strong>
+                  <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
+                  <span className="document-card-footer">
+                    <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
+                    <span className="document-card-credit">
+                      <small>v{documentVersion(doc)}</small>
+                      <ParticipantAvatars members={documentParticipants(doc)} label="편집 참여자" />
+                    </span>
+                  </span>
+                </button>
+                {linkedJobs && <div className="panel document-job-links" role="group" aria-label={`${doc.title} 연결된 공고`}>
+                  <strong className="document-job-links-heading">연결된 공고</strong>
+                  {linkedJobs.map(job => <button className="document-job-link" key={job.id} type="button" onClick={() => showEvent(job)}>
+                    <span>
+                      <small>{job.data.company || '회사명 미등록'}</small>
+                      <strong>{job.title}</strong>
+                      {job.data.deadline ? <time dateTime={jobDeadlineDateTime(job)}>마감 {job.data.deadline}{job.data.deadlineTime && ` ${job.data.deadlineTime}`}</time>
+                        : <small>마감 미정</small>}
+                    </span>
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </button>)}
+                </div>}
+              </li>;
+            })}
           </ul> : <div className="panel"><Empty text={docs.length ? '조건에 맞는 문서가 없어요.' : '첫 문서를 작성해 보세요.'} /></div>}
         </section>)}
 

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, ClipboardList, History, Plus } from 'lucide-react';
+import JobCompanyIcon from '@/components/job-company-icon';
 import { ProfileAvatar } from '@/components/profile-form';
 import ScrumBody from '@/components/scrum-fields';
 import { type Entry, type Kind, daysUntil } from '@/lib/model';
+import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
 import { resourceCategory } from '@/lib/resource-categories';
 import { scheduleCategory, scheduleDates, scheduleTone } from '@/lib/schedule';
 import styles from './home-dashboard.module.css';
@@ -100,14 +102,14 @@ export default function HomeDashboard(props: Props) {
           const days = daysUntil(job.data.date, today);
           return <button type="button" key={job.id} onClick={() => onOpen(job)}
             className={`schedule-row schedule-tone-${scheduleTone(job)} ${styles.jobDeadlineRow}`}>
-            <span className="schedule-swatch" aria-hidden="true" />
+            <JobCompanyIcon job={job} />
             <span className={styles.jobDeadlineInfo}>
               <strong>{job.title}</strong>
               {job.data.company && <small>{job.data.company}</small>}
             </span>
             <span className={styles.jobDeadlineWhen}>
-              <time dateTime={job.data.date}>{scheduleDates(job)}</time>
-              <span className={`pill${days <= 3 ? ` ${styles.jobDueSoon}` : ''}`}>{days > 0 ? `D-${days}` : '오늘'}</span>
+              <time dateTime={jobDeadlineDateTime(job)}>{scheduleDates(job)}</time>
+              <span className={`pill${days <= 3 ? ` ${styles.jobDueSoon}` : ''}`}>{jobDeadlineCountdown(job.data.deadline, today)}</span>
               <ArrowRight size={15} className={styles.recentArrow} aria-hidden="true" />
             </span>
           </button>;
@@ -150,6 +152,7 @@ export default function HomeDashboard(props: Props) {
 
         <Section title="새로 올라왔어요">
           {recent.length ? <div className={styles.entries}>{recent.map(e => <button type="button" key={e.id} className={styles.recent} onClick={() => onOpen(e)}>
+            {e.kind === 'job' && <JobCompanyIcon job={e} size={16} />}
             <span className={styles.kind}>{e.kind === 'scrum' ? '스크럼' : props.kindLabels[e.kind] ?? '메시지'}</span>
             <span className={styles.recentTitle}>{e.title}</span>
             <ArrowRight size={15} className={styles.recentArrow} aria-hidden="true" />

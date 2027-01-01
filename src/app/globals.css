@@ -29,6 +29,8 @@
   --amber-ink: #885010;
   --pink-bg: #fae8f6;
   --pink-ink: #9a387b;
+  --red-bg: #fce8e9;
+  --red-ink: #ac252d;
   --warning-ink: #9b3e27;
   --shadow: 0 12px 32px #30214e14;
   --overlay: #18122972;
@@ -64,6 +66,8 @@
   --amber-ink: #efc37c;
   --pink-bg: #21262d;
   --pink-ink: #edaed9;
+  --red-bg: #402329;
+  --red-ink: #ff9c9c;
   --warning-ink: #ffab94;
   --overlay: #0009;
   --shadow: 0 12px 32px #0006;
@@ -487,6 +491,8 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .calendar-day.is-today > span { color: white; background: var(--accent); border-radius: 50%; }
 .calendar-event { display: block; width: 100%; border-radius: 7px; margin: 3px 0; padding: 4px 8px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
 .calendar-event:hover { box-shadow: inset 0 0 0 1px var(--schedule-color); }
+.calendar-job { display: flex; align-items: center; gap: 3px; }
+.calendar-job > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .month-agenda { max-height: 670px; overflow: auto; }
 .schedule-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 7px; padding-inline: 10px; border-radius: 8px; }
 .schedule-row:hover { box-shadow: inset 0 0 0 1px var(--border); }
@@ -694,9 +700,11 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   .data-table td:not(:first-child) { font-size: 12px; }
 }
 
-.site-icon { position: relative; display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; color: var(--muted); }
-.site-icon img { position: absolute; inset: 2px; object-fit: contain; }
+.site-icon { display: grid; place-items: center; flex: 0 0 auto; color: var(--muted); }
+.site-icon > * { grid-area: 1 / 1; }
+.site-icon img { object-fit: contain; }
 .site-icon img[data-loaded='false'] { opacity: 0; }
+.job-company-icon img { background: white; border-radius: 4px; }
 .resource-author { display: inline-flex; align-items: center; gap: 6px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .resource-author > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .resource-author .avatar { width: 24px; height: 24px; font-size: 11px; }

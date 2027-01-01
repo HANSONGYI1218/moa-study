@@ -21,14 +21,19 @@
 }
 .jobRow:hover { background: var(--surface-subtle); }
 .jobRow[aria-pressed='true'] { border-color: var(--border); background: var(--accent-soft); }
-.jobRow strong { line-height: 1.4; }
+.identity, .detailIdentity { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.identity > span:last-child, .detailIdentity > div { min-width: 0; }
+.jobRow strong { display: block; line-height: 1.4; overflow-wrap: anywhere; }
 .company { color: var(--muted); font-weight: 600; }
 .rowMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
+.rowMeta time { text-align: end; }
+.board .preparingBadge { background: var(--red-bg); color: var(--red-ink); }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
 .summary, .filesPane { padding: 19px; }
 .detailTitle { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
-.detailTitle > div { flex: 1 1 220px; min-width: 0; }
+.detailIdentity { flex: 1 1 220px; }
+.detailActions { display: flex; flex-wrap: wrap; gap: 6px; }
 .detailTitle h2 { margin-top: 3px; font-size: 23px; overflow-wrap: anywhere; }
 .back { display: none; }
 .details {
@@ -52,9 +57,15 @@
   background: var(--surface-subtle);
   font-size: 13px;
 }
-.details small { display: inline-flex; align-items: center; gap: 6px; }
+.details > .deadlineCard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 10px; }
+.deadlineCard > div { display: grid; gap: 6px; }
+.details small { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .details time { font-size: 14px; font-weight: 600; }
+.countdown { color: var(--accent-ink); font-size: clamp(22px, 2.7vw, 32px); line-height: 1; white-space: nowrap; }
+.countdown[data-expired='true'] { color: var(--muted); font-size: 20px; }
 .details select { width: min(100%, 170px); padding: 4px 8px; }
+.details select.preparingSelect { color: var(--red-ink); font-weight: 600; }
+.details select option { color: var(--ink); }
 .note { margin-top: 17px; }
 .note p { margin-top: 4px; white-space: pre-wrap; }
 .fileGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 137px), 1fr)); gap: 10px; }

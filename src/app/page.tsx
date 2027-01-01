@@ -9,7 +9,8 @@ import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import ResourceBoard from '@/components/resource-board';
-import JobBoard, { JobAddForm, jobAttachmentCategories } from '@/components/job-board';
+import JobBoard, { JobForm, jobAttachmentCategories } from '@/components/job-board';
+import JobCompanyIcon from '@/components/job-company-icon';
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
@@ -22,12 +23,12 @@ import { supabase } from '@/lib/supabase';
 import { type Entry, type Kind, uid, dateKey, demoEntries, safeUrl } from '@/lib/model';
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
-type Modal = Kind | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
+type Modal = Kind | 'job-edit' | 'event-edit' | 'scrum-edit' | 'scrum-delete' | 'profile' | 'workspace' | 'invite' | 'connection';
 type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류' };
 const modalLabels: Partial<Record<Modal, string>> = {
-  job: '공고 추가', 'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
+  job: '공고 추가', 'job-edit': '공고 수정', 'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
   profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내',
 };
 const taskStatuses = [
@@ -76,9 +77,11 @@ export default function Home(){
  const currentName = displayName(user);
  const currentAvatar = user ? profiles?.get(user.id)?.avatar_url : undefined;
  const demo=!supabase; const today=dateKey();
+ const editingJob = modal === 'job-edit' && selected?.kind === 'job' ? selected : undefined;
  const editingEvent = modal === 'event-edit' && selected?.kind === 'event' ? selected : undefined;
  const editingScrum = modal === 'scrum-edit' && selected?.kind === 'scrum' ? selected : undefined;
- const editingEntry = editingEvent ?? editingScrum;
+ const isEditing = modal === 'job-edit' || modal === 'event-edit' || modal === 'scrum-edit';
+ const editingEntry = editingJob ?? editingEvent ?? editingScrum;
  const say=(s:string)=>setNotice(s);
  const loadRequest = useRef(0);
  const arrivedWhileLoading = useRef<Entry[]>([]);
@@ -207,7 +210,10 @@ export default function Home(){
    }
  }
  const of=(kind:Kind)=>items.filter(e=>e.kind===kind);
- const jobs=of('job'),tasks=of('task'), events: Entry[]=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
+ const jobs = of('job'), tasks = of('task');
+ const events = [...of('event'), ...jobs.filter(job => job.data.deadline).map(job => ({
+   ...job, data: { ...job.data, date: job.data.deadline, time: job.data.deadlineTime ?? '', category: '공고 마감' },
+ }))];
  const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
    .sort((a, b) => a.data.date.localeCompare(b.data.date));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
@@ -260,17 +266,24 @@ export default function Home(){
    const { title } = data;
    delete data.title;
    if (!title) return;
-   const kind = modal === 'event-edit' ? 'event' : modal === 'scrum-edit' ? 'scrum' : modal;
+   const kind = modal === 'job-edit' ? 'job' : modal === 'event-edit' ? 'event' : modal === 'scrum-edit' ? 'scrum' : modal;
 
    setBusy(true);
    try {
      const original = editingEntry && items.find(entry => entry.id === editingEntry.id && entry.kind === kind && ownsEntry(entry));
-     if ((modal === 'event-edit' || modal === 'scrum-edit') && !original) throw Error('수정할 항목을 다시 열어 주세요.');
+     if (isEditing && !original) throw Error('수정할 항목을 다시 열어 주세요.');
      if (editingScrum && original?.data.scrumVersion !== editingScrum.data.scrumVersion) {
        throw Error('스크럼이 변경됐어요. 수정 창을 다시 열어 주세요.');
      }
      if (!original && kind !== 'document') data.author = user ? currentName : '나';
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
+     if (kind === 'job') {
+       if (data.companySite && !safeUrl(data.companySite)) throw Error('회사 홈페이지에 http 또는 https 주소를 입력해 주세요.');
+       const time = normalizeScheduleTime(data.deadlineTime);
+       if (data.deadlineTime && !time) throw Error('마감시간을 23:59처럼 입력해 주세요.');
+       if (time && !data.deadline) throw Error('마감시간과 함께 마감일을 입력해 주세요.');
+       data.deadlineTime = time ?? '';
+     }
      if (kind === 'event') {
        if (!data.date || !data.endDate || data.endDate < data.date) {
          throw Error('시작일과 종료일을 확인해 주세요.');
@@ -305,7 +318,7 @@ export default function Home(){
        const saved = await saveEntryChanges(original, {
          title, data: kind === 'scrum' ? editedScrumData(original.data, data) : { ...original.data, ...data },
        });
-       setSelected(kind === 'event' ? saved : null);
+       setSelected(kind === 'event' || kind === 'job' ? saved : null);
        setModal(kind === 'event' ? 'event' : null);
      } else if (kind === 'document') {
        const id = uid();
@@ -724,6 +737,7 @@ export default function Home(){
 
         {page === 'jobs' && <JobBoard jobs={jobs} selectedId={selected?.id} today={today} files={of('attachment')}
           onSelect={setSelected} canEdit={ownsEntry}
+          onEdit={job => { if (ownsEntry(job)) { setSelected(job); setModal('job-edit'); } }}
           onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
           uploadFor={job => uploadForm(job.id)} onDownload={file => void download(file)} />}
 
@@ -798,11 +812,12 @@ export default function Home(){
                   <span aria-current={date === today ? 'date' : undefined}>{day.getDate()}</span>
                   {monthEvents.filter(event => event.data.date <= date && scheduleEndDate(event) >= date).map(event =>
                     <button type="button" key={event.id}
-                      className={`calendar-event schedule-tone-${scheduleTone(event)}`}
+                      className={`calendar-event schedule-tone-${scheduleTone(event)}${event.kind === 'job' ? ' calendar-job' : ''}`}
                       title={`${event.title} · ${scheduleCategory(event.data.category)} · ${scheduleDates(event)}`}
                       onClick={() => showEvent(event, true)}>
-                      [{scheduleCategory(event.data.category)}] {event.title}
-                      {date === event.data.date && event.data.time ? ` · ${event.data.time}` : ''}
+                      {event.kind === 'job' && <JobCompanyIcon job={event} size={14} />}
+                      <span>[{scheduleCategory(event.data.category)}] {event.title}
+                        {date === event.data.date && event.data.time ? ` · ${event.data.time}` : ''}</span>
                     </button>
                   )}
                 </div>;
@@ -814,7 +829,7 @@ export default function Home(){
             {monthEvents.map(event => {
               const authors = event.kind === 'event' ? scheduleAuthorNames(event) : undefined;
               return <button className={`schedule-row schedule-tone-${scheduleTone(event)}`} key={event.id} onClick={() => showEvent(event)}>
-                <span className="schedule-swatch" aria-hidden="true" />
+                {event.kind === 'job' ? <JobCompanyIcon job={event} size={18} /> : <span className="schedule-swatch" aria-hidden="true" />}
                 <strong className="schedule-row-title">[{scheduleCategory(event.data.category)}] {event.title}</strong>
                 <span className="schedule-row-meta">
                   <small>{scheduleDates(event)}</small>
@@ -951,8 +966,9 @@ export default function Home(){
            <Pencil size={16} aria-hidden="true" />일정 수정
          </button>
        </div>}
-     </div> : ((modal === 'event-edit' || modal === 'scrum-edit') && !editingEntry) ? <p>수정할 항목을 다시 열어 주세요.</p>
-     : modal === 'job' ? <JobAddForm busy={busy} onSubmit={submit} onCancel={() => setModal(null)} />
+     </div> : (isEditing && !editingEntry) ? <p>수정할 항목을 다시 열어 주세요.</p>
+     : (modal === 'job' || modal === 'job-edit') ? <JobForm key={editingJob?.id ?? modal}
+       entry={editingJob} busy={busy} onSubmit={submit} onCancel={() => setModal(null)} />
      : <form onSubmit={submit} key={editingEntry?.id ?? modal}>
        <label>제목<input name="title" defaultValue={modal === 'scrum' ? today : editingEntry?.title} required maxLength={200}
          placeholder="제목을 입력해 주세요" /></label>

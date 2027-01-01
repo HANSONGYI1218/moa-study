@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link2 } from 'lucide-react';
 import { safeUrl } from '@/lib/model';
 
@@ -23,19 +23,25 @@ function faviconUrl(value: string) {
   return favicon.href;
 }
 
-export default function SiteIcon({ url }: { url: string }) {
-  const src = faviconUrl(url);
+export default function SiteIcon({ url, favicon, size = 24, fallback = <Link2 size={19} />, className = '' }: {
+  url: string;
+  favicon?: string;
+  size?: number;
+  fallback?: ReactNode;
+  className?: string;
+}) {
+  const src = favicon ?? faviconUrl(url);
   const [loadedSrc, setLoadedSrc] = useState<string>();
   const loaded = !!src && src === loadedSrc;
 
   return (
-    <span className="site-icon" aria-hidden="true">
-      {!loaded && <Link2 size={19} />}
-      {src && <img key={src} src={src} alt="" width={24} height={24}
+    <span className={`site-icon ${className}`} style={{ width: size + 4, height: size + 4 }} aria-hidden="true">
+      {!loaded && fallback}
+      {src && <img key={src} src={src} alt="" width={size} height={size}
         loading="lazy" decoding="async" referrerPolicy="no-referrer"
         data-loaded={loaded} onLoad={event => {
           // The service returns a 16px generic globe when a 64px lookup has no site icon.
-          if (event.currentTarget.naturalWidth > 16 || event.currentTarget.naturalHeight > 16) setLoadedSrc(src);
+          if (favicon || event.currentTarget.naturalWidth > 16 || event.currentTarget.naturalHeight > 16) setLoadedSrc(src);
         }}
         onError={() => setLoadedSrc(current => current === src ? undefined : current)}
       />}

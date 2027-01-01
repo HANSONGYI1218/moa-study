@@ -17,7 +17,7 @@
 .authorTab[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent-ink); }
 .board {
   display: grid;
-  grid-template-columns: clamp(203px, 18vw, 244px) minmax(0, 1fr);
+  grid-template-columns: clamp(232px, 22vw, 320px) minmax(0, 1fr);
   align-items: start;
   gap: 14px;
 }
@@ -219,6 +219,6 @@
   .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
 }
 @container job-detail (min-width: 575px) {
-  .workbench { grid-template-columns: clamp(218px, 36cqw, 306px) minmax(0, 1fr); }
+  .workbench { grid-template-columns: minmax(0, 1fr) clamp(242px, 38cqw, 390px); }
   .relatedPane { position: sticky; top: 12px; }
 }

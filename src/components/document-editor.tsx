@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { SuggestionMenu } from '@blocknote/core/extensions';
 import type { PartialBlock } from '@blocknote/core';
 import { ko } from '@blocknote/core/locales';
 import { BlockNoteView } from '@blocknote/mantine';
 import { useCreateBlockNote } from '@blocknote/react';
-import { ChevronLeft, History, Plus } from 'lucide-react';
+import { ChevronLeft, History } from 'lucide-react';
 import '@blocknote/mantine/style.css';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import { safeUrl, uid, type Entry } from '@/lib/model';
@@ -115,7 +114,7 @@ export default function DocumentEditor({ source, version, workspaceId, userId, b
     onSave({ title: title.trim(), subject, content: editor.blocksToMarkdownLossy(), blocks: JSON.stringify(editor.document) });
   }
 
-  return <section className="panel editor" aria-label="문서 편집">
+  return <section className="editor document-page" aria-label="문서 편집">
     <div className="panel-head">
       <button type="button" className="text-button" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" />문서 목록</button>
       <div className="editor-actions">
@@ -127,20 +126,23 @@ export default function DocumentEditor({ source, version, workspaceId, userId, b
         </button>
       </div>
     </div>
-    <input className="doc-title" aria-label="문서 제목" placeholder="제목 입력" value={title} onChange={event => setTitle(event.target.value)}
-      autoFocus={source.data.untitled === 'true'} disabled={busy} maxLength={200} />
-    <div className="editor-meta">
-      <label>문서 구분<select value={subject} onChange={event => setSubject(resourceCategory(event.target.value))} disabled={busy}>
-        {resourceCategories.map(category => <option key={category}>{category}</option>)}
-      </select></label>
-      <span className="pill">v{version}</span>
-      <button type="button" className="button secondary compact" disabled={!ready || busy} onClick={() => {
-        editor.focus();
-        editor.getExtension(SuggestionMenu)?.openSuggestionMenu('/', { ignoreQueryLength: true });
-      }}><Plus size={15} aria-hidden="true" />블록 추가</button>
-    </div>
-    <div className="document-block-editor">
-      <BlockNoteView editor={editor} theme={theme} editable={ready && !busy} />
+    <div className="document-page-content">
+      <input className="doc-title" aria-label="문서 제목" placeholder="제목 입력" value={title} onChange={event => setTitle(event.target.value)}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || !ready) return;
+          event.preventDefault();
+          editor.focus();
+        }}
+        autoFocus={source.data.untitled === 'true'} disabled={busy} maxLength={200} />
+      <div className="editor-meta">
+        <label>문서 구분<select value={subject} onChange={event => setSubject(resourceCategory(event.target.value))} disabled={busy}>
+          {resourceCategories.map(category => <option key={category}>{category}</option>)}
+        </select></label>
+        <span className="pill">v{version}</span>
+      </div>
+      <div className="document-block-editor">
+        <BlockNoteView editor={editor} theme={theme} editable={ready && !busy} />
+      </div>
     </div>
   </section>;
 }

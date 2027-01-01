@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, FileText, Plus, Search, Unlink } from 'lucide-react';
+import { BookOpen, CircleMinus, Files, FileText, Plus, Search } from 'lucide-react';
 import { relatedDocumentIds } from '@/lib/job';
 import { documentRootId, type Entry } from '@/lib/model';
 import { resourceCategory } from '@/lib/resource-categories';
@@ -33,7 +33,7 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, onO
 
   return <section className={`panel ${styles.relatedPane}`} aria-label="관련 문서">
     <div className="panel-head">
-      <h3><FileText size={17} aria-hidden="true" />관련 문서</h3>
+      <h3><Files size={17} aria-hidden="true" />관련 문서</h3>
       {canEdit && <button type="button" className="button secondary compact" aria-expanded={picking} disabled={busy} onClick={togglePicker}>
         <Plus size={15} aria-hidden="true" />문서 연결
       </button>}
@@ -62,11 +62,11 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, onO
         <button type="button" className={styles.relatedDocument} onClick={() => onOpen(document)}>
           <FileText size={17} className={styles.relatedIcon} aria-hidden="true" />
           <span><strong>{document.title}</strong><small>{resourceCategory(document.data.subject)} · v{document.data.version || '1'}</small></span>
-          <ArrowRight size={15} aria-hidden="true" />
+          <BookOpen size={15} aria-hidden="true" />
         </button>
         {canEdit && <button type="button" className={`icon-button ${styles.unlinkDocument}`} title="연결 해제"
           aria-label={`${document.title} 연결 해제`} disabled={busy} onClick={() => void onChange(documentRootId(document), false)}>
-          <Unlink size={15} aria-hidden="true" />
+          <CircleMinus size={15} aria-hidden="true" />
         </button>}
       </li>)}
     </ul> : !picking && <p className={styles.relatedEmpty}>연결된 문서가 없어요.</p>}

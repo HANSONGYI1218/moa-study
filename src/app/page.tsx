@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, Download, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Paperclip, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, History, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Menu as AccountMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -9,6 +9,7 @@ import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import ResourceBoard from '@/components/resource-board';
+import JobBoard, { JobAddForm, jobAttachmentCategories } from '@/components/job-board';
 import HomeDashboard from '@/components/home-dashboard';
 import Chat, { ChatNotice, UnreadBadge } from '@/components/chat';
 import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, usePageVisible, useUnread } from '@/lib/chat';
@@ -26,10 +27,9 @@ type Workspace={id:string;name:string;invite_code:string;owner_id:string};
 const labels:Record<string,string>={job:'공고',event:'일정',resource:'자료',document:'문서',scrum:'데일리 스크럼',task:'할 일'};
 const subjectLabels: Partial<Record<Modal, string>> = { resource: '자료 구분', document: '문서 구분', task: '분류' };
 const modalLabels: Partial<Record<Modal, string>> = {
-  'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
+  job: '공고 추가', 'event-edit': '일정 수정', 'scrum-edit': '스크럼 수정', 'scrum-delete': '스크럼 삭제',
   profile: '프로필 수정', workspace: '스터디 전환', invite: '멤버 초대', connection: '연결 안내',
 };
-const jobStatuses = ['준비 중', '지원 완료', '면접 중', '완료'];
 const taskStatuses = [
   { label: '할 일', tone: 'todo' },
   { label: '진행 중', tone: 'doing' },
@@ -41,7 +41,7 @@ const navGroups: { name: string; pages: Page[] }[] = [
 ];
 const pageActions: Partial<Record<Page, { kind: Kind; label: string }>> = {
   home: { kind: 'task', label: '할 일 추가' },
-  jobs: { kind: 'job', label: '공고 공유' },
+  jobs: { kind: 'job', label: '공고 추가' },
   calendar: { kind: 'event', label: '일정 추가' },
   resources: { kind: 'resource', label: '링크 추가' },
   documents: { kind: 'document', label: '새 문서' },
@@ -210,9 +210,11 @@ export default function Home(){
  const jobs=of('job'),tasks=of('task'), events: Entry[]=[...of('event'),...jobs.filter(j=>j.data.deadline).map(j=>({...j,data:{...j.data,date:j.data.deadline,time:'',category:'공고 마감'}}))];
  const upcoming = events.filter(event => event.data.date && scheduleEndDate(event) >= today)
    .sort((a, b) => a.data.date.localeCompare(b.data.date));
- const visible=(list:Entry[])=>list.filter(e=>(`${e.title} ${Object.values(e.data).join(' ')}`).toLowerCase().includes(query.toLowerCase())&&(filter==='전체'||(e.data.subject||'공통')===filter||e.data.status===filter));
  const docs=of('document').reduce<Entry[]>((acc,e)=>{const root=e.data.parent||e.id;const i=acc.findIndex(d=>(d.data.parent||d.id)===root);if(i<0)acc.push(e);else if(Number(e.data.version)>=Number(acc[i].data.version))acc[i]=e;return acc;},[]);
- function open(kind:Kind){setSelected(null);setModal(kind);}
+ function open(kind: Kind) {
+   if (kind !== 'job' || page !== 'jobs') setSelected(null);
+   setModal(kind);
+ }
  function ownsEntry(entry: Entry) {
    return entry.workspace_id === (workspace?.id ?? 'demo')
      && entry.created_by === (user?.id ?? (demo ? 'demo' : undefined));
@@ -309,7 +311,8 @@ export default function Home(){
        const id = uid();
        await add('document', title, { ...data, parent: id, version: '1' }, id);
      } else {
-       await add(kind, title, data);
+       const saved = await add(kind, title, data);
+       if (kind === 'job' && page === 'jobs') setSelected(saved);
      }
      if (kind === 'event' && page === 'calendar' && original?.data.date !== data.date) {
        const [year, monthNumber, day] = data.date.split('-').map(Number);
@@ -365,7 +368,47 @@ export default function Home(){
  }
  async function auth(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase)return;setBusy(true);const f=new FormData(e.currentTarget);const {error}=await supabase.auth.signInWithOtp({email:String(f.get('email')),options:{emailRedirectTo:window.location.origin}});say(error?error.message:'이메일로 로그인 링크를 보냈어요. 메일함을 확인해 주세요.');setBusy(false);}
  async function study(e:FormEvent<HTMLFormElement>,join=false){e.preventDefault();if(!supabase)return;setBusy(true);try{const f=new FormData(e.currentTarget);const {error}=await supabase.rpc(join?'join_study':'create_study',join?{code:f.get('code')}:{study_name:f.get('name')});if(error)throw error;await loadSpaces();say(join?'스터디에 참여했어요.':'스터디를 만들었어요.');}catch(err){say(err instanceof Error?err.message:'스터디 설정을 확인해 주세요.');}finally{setBusy(false);}}
- async function upload(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!supabase||!workspace||!user){say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');return;}const f=new FormData(e.currentTarget),file=f.get('file') as File;if(!file?.size)return;if(file.size>10*1024*1024){say('파일은 10MB 이하로 올려 주세요.');return;}setBusy(true);let path='';try{path=`${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`;const {error}=await supabase.storage.from('study-files').upload(path,file);if(error)throw error;const rawCategory=String(f.get('category')??'');const parent=selected?.id??'library';const category=parent==='library'?resourceCategory(rawCategory):rawCategory||'이력서';await add('attachment',file.name,{path,original:file.name,parent,category,author:currentName,version:String(of('attachment').filter(a=>a.data.parent===parent&&(parent==='library'?resourceCategory(a.data.category):a.data.category)===category&&a.created_by===user.id).length+1),size:String(file.size)});say('새 버전을 올렸어요. 이전 파일도 보관돼요.');}catch(err){if(path)await supabase.storage.from('study-files').remove([path]);say(err instanceof Error?err.message:'업로드하지 못했어요.');}finally{setBusy(false);}}
+ async function upload(event: FormEvent<HTMLFormElement>, parent: string) {
+   event.preventDefault();
+   if (busy) return;
+   if (!supabase || !workspace || !user) {
+     say('파일 업로드는 DB를 연결하고 로그인한 공유 모드에서 사용할 수 있어요.');
+     return;
+   }
+   const form = new FormData(event.currentTarget);
+   const file = form.get('file');
+   if (!(file instanceof File) || !file.size) return;
+   if (file.size > 10 * 1024 * 1024) {
+     say('파일은 10MB 이하로 올려 주세요.');
+     return;
+   }
+   const inLibrary = parent === 'library';
+   if (!inLibrary && !items.some(entry => entry.id === parent && entry.kind === 'job' && entry.workspace_id === workspace.id)) {
+     say('지원 서류를 올릴 공고를 다시 선택해 주세요.');
+     return;
+   }
+   const rawCategory = String(form.get('category') ?? '');
+   const category = inLibrary ? resourceCategory(rawCategory) : rawCategory || '이력서';
+   const priorVersions = of('attachment').filter(entry => entry.data.parent === parent && entry.created_by === user.id
+     && (inLibrary ? resourceCategory(entry.data.category) : entry.data.category) === category);
+   const storage = supabase.storage.from('study-files');
+   const path = `${workspace.id}/${user.id}/${uid()}/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+   setBusy(true);
+   try {
+     const { error } = await storage.upload(path, file);
+     if (error) throw error;
+     await add('attachment', file.name, {
+       path, original: file.name, parent, category, author: currentName,
+       version: String(priorVersions.length + 1), size: String(file.size),
+     });
+     say('새 버전을 올렸어요. 이전 파일도 보관돼요.');
+   } catch (error) {
+     await storage.remove([path]);
+     say(error instanceof Error ? error.message : '업로드하지 못했어요.');
+   } finally {
+     setBusy(false);
+   }
+ }
  async function download(e:Entry){if(!supabase)return;const {data,error}=await supabase.storage.from('study-files').createSignedUrl(e.data.path,60,{download:e.data.original});if(error){say(error.message);return;}window.open(data.signedUrl,'_blank','noopener,noreferrer');}
  async function send(text: string) {
    try {
@@ -465,23 +508,13 @@ export default function Home(){
    return (categoryFilter === '전체' || category === categoryFilter) && text.includes(query.trim().toLowerCase());
  }
 
- const attachList = (parent: string) => <div className="attachments">
-   {of('attachment').filter(entry => entry.data.parent === parent).reverse().map(entry =>
-     <button className="file-row" key={entry.id} onClick={() => void download(entry)}>
-       <FileText size={17} />
-       <span>{entry.title}<small>{entry.data.category} · v{entry.data.version} · {(Number(entry.data.size)/1024).toFixed(0)} KB</small></span>
-       <Download size={16} />
-     </button>
-   )}
- </div>;
-
- const uploadForm = <form className="upload" onSubmit={upload}>
-   {selected ? <label>파일 종류<select name="category">
-     {['이력서', '포트폴리오', '자소서'].map(value => <option key={value}>{value}</option>)}
+ const uploadForm = (parent = 'library') => <form className="upload" onSubmit={event => void upload(event, parent)}>
+   {parent !== 'library' ? <label>파일 종류<select name="category" disabled={busy}>
+     {jobAttachmentCategories.map(value => <option key={value}>{value}</option>)}
    </select></label> : <label>자료 구분<select name="category" defaultValue="기타" disabled={busy}>
      {resourceCategories.map(category => <option key={category}>{category}</option>)}
    </select></label>}
-   <label>파일 선택 · 최대 10MB<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx" /></label>
+   <label>파일 선택 · 최대 10MB<input name="file" type="file" required accept=".pdf,.png,.jpg,.jpeg,.txt,.md,.docx,.pptx" disabled={busy} /></label>
    <button className="button" disabled={busy || demo}>새 버전 업로드</button>
    {demo && <small>파일 업로드는 공유 모드에서 사용할 수 있어요.</small>}
  </form>;
@@ -681,28 +714,18 @@ export default function Home(){
           onSaveScrum={async (entry, data) => { if (ownsEntry(entry)) await update(entry, data); }}
         />}
 
-        {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) &&
-          <div className={page === 'jobs' ? 'toolbar' : 'toolbar category-toolbar'}>
-            <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'jobs' ? '회사명이나 공고 검색' : page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
-            {page !== 'resources' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
-              {['전체', ...(page === 'jobs' ? jobStatuses : resourceCategories)].map(value => <option key={value}>{value}</option>)}
+        {(page === 'resources' || (page === 'documents' && !selected)) &&
+          <div className="toolbar category-toolbar">
+            <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
+            {page === 'documents' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
+              {['전체', ...resourceCategories].map(value => <option key={value}>{value}</option>)}
             </select>}
           </div>}
 
-        {page === 'jobs' && <section className="panel list-panel">
-          <div className="list-title"><h3>채용 공고</h3><span className="count">{visible(jobs).length}</span></div>
-          <div className="table-scroll"><table className="data-table jobs-table" role="table">
-            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">공고</th><th role="columnheader" scope="col">진행 상태</th><th role="columnheader" scope="col">마감일</th><th role="columnheader" scope="col">지원 서류</th><th role="columnheader" scope="col"><span className="sr-only">관리</span></th></tr></thead>
-            <tbody role="rowgroup">{visible(jobs).slice().reverse().map(job => <tr role="row" key={job.id}>
-              <td role="cell"><button className="row-link" onClick={() => setSelected(job)}><span className="tile-icon violet">{job.data.company?.slice(0, 1) || 'J'}</span><span><strong>{job.title}</strong><small>{job.data.company}</small></span></button></td>
-              <td role="cell"><Status value={job.data.status} /></td>
-              <td role="cell"><span className={job.data.deadline && job.data.deadline < today ? 'overdue' : ''}>{job.data.deadline || '상시 채용'}</span></td>
-              <td role="cell"><span className="inline-meta"><Paperclip size={15} /><span className="sr-only">첨부</span>{of('attachment').filter(file => file.data.parent === job.id).length}</span></td>
-              <td role="cell"><button className="text-button" onClick={() => setSelected(job)}>지원서 관리 <ChevronRight size={15} /></button></td>
-            </tr>)}</tbody>
-          </table></div>
-          {!visible(jobs).length && <Empty text={jobs.length ? '조건에 맞는 공고가 없어요.' : '첫 채용 공고를 공유해 보세요.'} />}
-        </section>}
+        {page === 'jobs' && <JobBoard jobs={jobs} selectedId={selected?.id} today={today} files={of('attachment')}
+          onSelect={setSelected} canEdit={ownsEntry}
+          onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
+          uploadFor={job => uploadForm(job.id)} onDownload={file => void download(file)} />}
 
         {page === 'plan' && <>
           <div className="section-controls">
@@ -805,7 +828,7 @@ export default function Home(){
         </div>}
 
         {page === 'resources' && <>
-          {uploadOpen && uploadForm}
+          {uploadOpen && uploadForm()}
           <ResourceBoard entries={libraryItems.filter(entry => matchesLibrarySearch(entry))} categories={resourceCategories}
             currentUserId={user?.id ?? 'demo'} authorOf={entryAuthor} onDownload={file => void download(file)}
             onMove={(link, category) => void update(link, { ...link.data, subject: category })} />
@@ -929,10 +952,10 @@ export default function Home(){
          </button>
        </div>}
      </div> : ((modal === 'event-edit' || modal === 'scrum-edit') && !editingEntry) ? <p>수정할 항목을 다시 열어 주세요.</p>
+     : modal === 'job' ? <JobAddForm busy={busy} onSubmit={submit} onCancel={() => setModal(null)} />
      : <form onSubmit={submit} key={editingEntry?.id ?? modal}>
        <label>제목<input name="title" defaultValue={modal === 'scrum' ? today : editingEntry?.title} required maxLength={200}
          placeholder="제목을 입력해 주세요" /></label>
-       {modal==='job'&&<><label>회사명<input name="company" required maxLength={100}/></label><div className="form-row"><label>마감일<input name="deadline" type="date"/></label><label>진행 상태<select name="status">{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label></div><label>공고 링크<input name="url" type="url" placeholder="https://"/></label></>}
        {subjectLabels[modal] && <label>{subjectLabels[modal]}
          <select name="subject" defaultValue="기타" disabled={busy}>
            {resourceCategories.map(category => <option key={category}>{category}</option>)}
@@ -950,7 +973,6 @@ export default function Home(){
      </form>}
    </section>
  </div>}
- {selected?.kind==='job'&&page==='jobs'&&<div className="modal-overlay" onClick={()=>setSelected(null)}><section className="modal wide" role="dialog" aria-modal="true" aria-label="지원서 관리" onClick={e=>e.stopPropagation()}><div className="panel-head"><h2>{selected.title}</h2><button className="icon-button" aria-label="닫기" onClick={()=>setSelected(null)}><X size={21}/></button></div><p>{selected.data.company} · {selected.data.deadline||'상시 채용'}</p><p>{selected.data.note}</p>{safeUrl(selected.data.url)&&<a className="text-button" href={safeUrl(selected.data.url)} target="_blank" rel="noreferrer">공고 원문 <ArrowUpRight size={15}/></a>}<label>진행 상태<select value={items.find(i=>i.id===selected.id)?.data.status??selected.data.status} onChange={e=>void update(items.find(i=>i.id===selected.id)??selected,{...(items.find(i=>i.id===selected.id)?.data??selected.data),status:e.target.value})}>{jobStatuses.map(v=><option key={v}>{v}</option>)}</select></label><h3>지원 서류 & 버전 기록</h3><p className="panel-description">같은 종류의 파일을 다시 올려도 이전 버전은 남아요. 스터디 멤버에게 공유됩니다.</p>{uploadForm}{attachList(selected.id)}</section></div>}
  </div>;
 }
 function Brand() {
@@ -978,13 +1000,6 @@ function TaskStatusSelect({ label, value, onChange }: {
       {taskStatuses.map(status => <option key={status.label} data-tone={status.tone}>{status.label}</option>)}
     </select>
   </span>;
-}
-
-function Status({ value }: { value: string }) {
-  const status = value || '준비 중';
-  const color = status === '완료' || status === '지원 완료' ? 'blue' :
-    status === '진행 중' ? 'violet' : status === '면접 중' ? 'amber' : 'neutral';
-  return <span className={`status-pill ${color}`}><span />{status}</span>;
 }
 
 function Empty({ text }: { text: string }) {

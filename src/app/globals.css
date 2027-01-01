@@ -379,7 +379,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .dashboard-grid, .calendar-layout, .agent-layout { display: grid; gap: 16px; align-items: start; }
 .dashboard-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
 .dashboard-column, .scrum-feed { display: grid; gap: 16px; min-width: 0; }
-.task-row, .activity-row, .schedule-row, .document-row, .file-row {
+.task-row, .activity-row, .schedule-row, .document-row {
   display: flex;
   gap: 11px;
   align-items: center;
@@ -389,12 +389,12 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
-.activity-row:hover, .schedule-row:hover, .document-row:hover, .file-row:hover { background: var(--surface-subtle); }
-.task-row > strong, .activity-row > span:nth-child(2), .file-row > span { flex: 1; min-width: 0; }
-.activity-row strong, .schedule-row strong, .file-row small { display: block; }
+.activity-row:hover, .schedule-row:hover, .document-row:hover { background: var(--surface-subtle); }
+.task-row > strong, .activity-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.activity-row strong, .schedule-row strong { display: block; }
 .activity-row small { display: block; margin-top: 2px; }
 .activity-row:last-child, .schedule-row:last-child, .document-row:last-child { border-bottom: 0; }
-.activity-row > svg, .schedule-row > svg, .file-row > svg, .document-row > svg { flex-shrink: 0; color: var(--muted); }
+.activity-row > svg, .schedule-row > svg, .document-row > svg { flex-shrink: 0; color: var(--muted); }
 .checkbox { display: grid; place-items: center; flex-shrink: 0; width: 19px; height: 19px; padding: 0; border: 1px solid var(--accent-outline); border-radius: 5px; }
 .checkbox[aria-pressed='true'] { color: white; background: var(--accent); border-color: var(--accent); }
 .strike { text-decoration: line-through; color: var(--muted); }
@@ -692,7 +692,6 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
   .data-table td { padding: 0; border: 0; align-self: center; }
   .data-table td:first-child { grid-column: 1 / -1; margin-bottom: 3px; }
   .data-table td:not(:first-child) { font-size: 12px; }
-  .jobs-table td:last-child { justify-self: end; }
 }
 
 .site-icon { position: relative; display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; color: var(--muted); }

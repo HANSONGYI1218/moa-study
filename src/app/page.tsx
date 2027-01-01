@@ -458,11 +458,11 @@ export default function Home(){
    return { name: authorName(entry), avatarUrl: profiles?.get(entry.created_by)?.avatar_url };
  }
 
- function matchesCategoryFilter(entry: Entry) {
+ function matchesLibrarySearch(entry: Entry, categoryFilter = '전체') {
    const originalCategory = entry.kind === 'attachment' ? entry.data.category : entry.data.subject;
    const category = resourceCategory(originalCategory);
    const text = [entry.title, entry.data.note, entry.data.content, category, originalCategory, authorName(entry)].join(' ').toLowerCase();
-   return (filter === '전체' || category === filter) && text.includes(query.trim().toLowerCase());
+   return (categoryFilter === '전체' || category === categoryFilter) && text.includes(query.trim().toLowerCase());
  }
 
  const attachList = (parent: string) => <div className="attachments">
@@ -506,7 +506,7 @@ export default function Home(){
   const actionButton = action && <button className="button" onClick={() => open(action.kind)}>
     <Plus size={17} aria-hidden="true" />{action.label}
   </button>;
-  const visibleDocs = docs.filter(matchesCategoryFilter);
+  const visibleDocs = docs.filter(entry => matchesLibrarySearch(entry, filter));
   const recent = [...items].filter(item => activityKinds.has(item.kind) && !isRoom(item) && !deletedRooms.has(roomOf(item))).reverse().slice(0, 5);
   const monthFirst = new Date(month.getFullYear(), month.getMonth(), 1);
   const monthLast = new Date(month.getFullYear(), month.getMonth() + 1, 0);
@@ -679,9 +679,9 @@ export default function Home(){
         {['jobs', 'resources', 'documents'].includes(page) && !(page === 'documents' && selected) &&
           <div className={page === 'jobs' ? 'toolbar' : 'toolbar category-toolbar'}>
             <div className="search"><Search size={17} /><input aria-label="검색" placeholder={page === 'jobs' ? '회사명이나 공고 검색' : page === 'documents' ? '문서 검색' : '자료 검색'} value={query} onChange={event => setQuery(event.target.value)} /></div>
-            <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
+            {page !== 'resources' && <select aria-label="필터" value={filter} onChange={event => setFilter(event.target.value)}>
               {['전체', ...(page === 'jobs' ? jobStatuses : resourceCategories)].map(value => <option key={value}>{value}</option>)}
-            </select>
+            </select>}
             {page === 'resources' && <button className="button secondary" aria-expanded={uploadOpen} onClick={() => setUploadOpen(!uploadOpen)}><Folder size={16} />파일 올리기</button>}
           </div>}
 
@@ -802,7 +802,7 @@ export default function Home(){
 
         {page === 'resources' && <>
           {uploadOpen && uploadForm}
-          <ResourceBoard entries={libraryItems.filter(matchesCategoryFilter)} categories={resourceCategories.filter(category => filter === '전체' || category === filter)}
+          <ResourceBoard entries={libraryItems.filter(entry => matchesLibrarySearch(entry))} categories={resourceCategories}
             currentUserId={user?.id ?? 'demo'} authorOf={entryAuthor} onDownload={file => void download(file)}
             onMove={(link, category) => void update(link, { ...link.data, subject: category })} />
         </>}

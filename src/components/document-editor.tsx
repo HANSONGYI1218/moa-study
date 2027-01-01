@@ -18,15 +18,13 @@ export type DocumentDraft = {
   subject: string;
   content: string;
   blocks: string;
-  byline?: string;
 };
 
 function readDraft(key: string): DocumentDraft | undefined {
   try {
     const draft = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (draft && typeof draft.id === 'string' && Number.isSafeInteger(draft.version) && draft.version > 0 && typeof draft.title === 'string' &&
-      typeof draft.subject === 'string' && typeof draft.blocks === 'string' && typeof draft.content === 'string' &&
-      (draft.byline === undefined || typeof draft.byline === 'string')) return draft;
+      typeof draft.subject === 'string' && typeof draft.blocks === 'string' && typeof draft.content === 'string') return draft;
   } catch { /* The saved document can still be edited without browser storage. */ }
 }
 
@@ -37,11 +35,9 @@ const documentFileTypes = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
-export default function DocumentEditor({ source, latestVersion, author, canEditAuthor, workspaceId, userId, busy, onSave, onNotice }: {
+export default function DocumentEditor({ source, latestVersion, workspaceId, userId, busy, onSave, onNotice }: {
   source: Entry;
   latestVersion: number;
-  author: string;
-  canEditAuthor: boolean;
   workspaceId?: string;
   userId?: string;
   busy: boolean;
@@ -52,8 +48,6 @@ export default function DocumentEditor({ source, latestVersion, author, canEditA
   const [restoredDraft] = useState(() => readDraft(draftKey));
   const [title, setTitle] = useState(restoredDraft?.title ?? (source.data.untitled === 'true' ? '' : source.title));
   const [subject, setSubject] = useState(resourceCategory(restoredDraft?.subject ?? source.data.subject));
-  const [byline, setByline] = useState(restoredDraft?.byline ?? source.data.byline ?? '');
-  const [editingAuthor, setEditingAuthor] = useState(false);
   const [version, setVersion] = useState(restoredDraft?.version ?? documentVersion(source));
   const [promoting, setPromoting] = useState(false);
   const [ready, setReady] = useState(false);
@@ -178,12 +172,11 @@ export default function DocumentEditor({ source, latestVersion, author, canEditA
     if (ready && restoredDraft) void savePending();
   }, [ready, restoredDraft, savePending]);
 
-  function queueSave(nextTitle = title, nextSubject = subject, nextVersion = version, nextByline = byline) {
+  function queueSave(nextTitle = title, nextSubject = subject, nextVersion = version) {
     if (!ready || busy) return;
     const draft = {
       id: uid(), version: nextVersion, title: nextTitle.trim(), subject: nextSubject,
       content: editor.blocksToMarkdownLossy(), blocks: JSON.stringify(editor.document),
-      byline: canEditAuthor ? nextByline : undefined,
     };
     pending.current = draft;
     try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* Save directly if browser storage is unavailable. */ }
@@ -193,7 +186,6 @@ export default function DocumentEditor({ source, latestVersion, author, canEditA
   }
 
   const nextVersion = Math.max(version, latestVersion) + 1;
-  const authorLabel = `v${version} · ${byline || author}`;
   async function promoteVersion() {
     if (!ready || busy || promoting || uploads) return;
     setPromoting(true);
@@ -228,23 +220,7 @@ export default function DocumentEditor({ source, latestVersion, author, canEditA
         }} disabled={!ready || busy || promoting}>
           {resourceCategories.map(category => <option key={category}>{category}</option>)}
         </select></label>
-        {editingAuthor ? <label className="pill">
-          v{version} · <input className="document-author-input" aria-label="문서 작성자" defaultValue={byline || author}
-            maxLength={40} autoFocus onBlur={event => {
-              const next = event.currentTarget.value.trim();
-              setEditingAuthor(false);
-              if (next === (byline || author)) return;
-              setByline(next);
-              queueSave(title, subject, version, next);
-            }} onKeyDown={event => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-              if (event.key === 'Escape') setEditingAuthor(false);
-            }} />
-        </label> : canEditAuthor ? <button type="button" className="pill"
-          title="작성자 이름 수정" onClick={() => setEditingAuthor(true)} disabled={!ready || busy || promoting}>
-          {authorLabel}
-        </button> : <span className="pill">{authorLabel}</span>}
+        <span className="pill" aria-label="현재 버전">v{version}</span>
         <button type="button" className="button secondary compact" onClick={() => void promoteVersion()}
           aria-label={`v${nextVersion}로 올리기`} disabled={!ready || busy || promoting || uploads > 0}>
           v{nextVersion} <ArrowUp size={13} aria-hidden="true" />

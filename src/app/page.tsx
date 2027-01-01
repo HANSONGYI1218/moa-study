@@ -266,8 +266,10 @@ export default function Home(){
    .sort((a, b) => a.data.date.localeCompare(b.data.date));
  const documentVersions = of('document');
  const latestDocuments = new Map<string, Entry>();
+ const documentRoots = new Map<string, Entry>();
  for (const entry of documentVersions) {
    const rootId = documentRootId(entry);
+   if (entry.id === rootId) documentRoots.set(rootId, entry);
    const previous = latestDocuments.get(rootId);
    if (!previous || documentVersion(entry) >= documentVersion(previous)) latestDocuments.set(rootId, entry);
  }
@@ -575,7 +577,6 @@ export default function Home(){
      parent: root,
      version: String(draft.version),
      untitled: draft.title ? '' : 'true',
-     ...(draft.byline !== undefined ? { byline: draft.byline } : {}),
    };
    if (new TextEncoder().encode(JSON.stringify(data)).length > 190_000) {
      throw Error('문서가 너무 길어요. 내용을 줄이면 자동으로 저장돼요.');
@@ -645,7 +646,6 @@ export default function Home(){
  </form>;
   const spaceName = workspace?.name ?? '커리어 성장 스터디';
   const readyDocument = activeDocument && documentDraft && documentRootId(documentDraft.entry) === activeItemId ? documentDraft : undefined;
-  const documentAuthorEntry = activeDocument && (documentVersions.find(entry => entry.id === activeItemId) ?? activeDocument);
   const documentPageName = activeDocument?.data.untitled === 'true' ? '새 문서' : activeDocument?.title;
   const members = Array.from(profiles ?? [])
     .filter(([id]) => id !== user?.id)
@@ -983,8 +983,6 @@ export default function Home(){
 
         {page === 'documents' && (activeDocument && readyDocument ?
           <DocumentEditor key={readyDocument.key} source={readyDocument.entry} latestVersion={documentVersion(activeDocument)}
-            author={documentAuthorEntry ? authorName(documentAuthorEntry) : '스터디 멤버'}
-            canEditAuthor={!!documentAuthorEntry && ownsEntry(documentAuthorEntry)}
             workspaceId={workspace?.id} userId={user?.id} busy={busy}
             onSave={draft => saveDoc(activeDocument, draft)} onNotice={say} />
           : activeDocument || openingDocument ? <div role="status">문서를 불러오는 중이에요…</div> : <section aria-label="스터디 문서">
@@ -999,7 +997,7 @@ export default function Home(){
                 <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
                 <span className="document-card-footer">
                   <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
-                  <small>v{doc.data.version || '1'}</small>
+                  <small className="document-card-credit">v{documentVersion(doc)} · {doc.data.byline?.trim() || authorName(documentRoots.get(documentRootId(doc)) ?? doc)}</small>
                 </span>
               </button>
             </li>)}

@@ -260,7 +260,7 @@ export default function Home(){
    }
  }
  const of=(kind:Kind)=>workspaceItems.filter(e=>e.kind===kind);
- const jobs = of('job'), tasks = of('task');
+ const jobs = of('job'), tasks = of('task'), scrums = of('scrum');
  const events = [...of('event'), ...jobs.filter(job => job.data.deadline).map(job => ({
    ...job, data: { ...job.data, date: job.data.deadline, time: job.data.deadlineTime ?? '', category: '공고 마감' },
  }))];
@@ -297,7 +297,11 @@ export default function Home(){
 
  function open(kind: Kind) {
    if (kind === 'document') { void createDocument(); return; }
-   if (kind !== 'job' || page !== 'jobs') setSelected(null);
+   if (kind === 'scrum') {
+     const startOfToday = new Date().setHours(0, 0, 0, 0);
+     const previous = scrums.findLast(entry => ownsEntry(entry) && Date.parse(entry.created_at) < startOfToday);
+     setSelected(previous ?? null);
+   } else if (kind !== 'job' || page !== 'jobs') setSelected(null);
    setModal(kind);
  }
  function ownsEntry(entry: Entry) {
@@ -718,6 +722,15 @@ export default function Home(){
     .map(([id, profile]) => ({ id, name: profile.display_name, avatarUrl: profile.avatar_url }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   members.unshift({ id: user?.id ?? 'demo', name: currentName, avatarUrl: currentAvatar });
+  const scrumColumns = new Map<string, { member: Member; entries: Entry[] }>();
+  if (page === 'plan' && planView === 'scrum') {
+    for (const member of members) scrumColumns.set(member.id, { member, entries: [] });
+    for (const scrum of scrums.slice().reverse()) {
+      const column = scrumColumns.get(scrum.created_by);
+      if (column) column.entries.push(scrum);
+      else scrumColumns.set(scrum.created_by, { member: { id: scrum.created_by, ...entryAuthor(scrum) }, entries: [scrum] });
+    }
+  }
   function scheduleAuthorNames(entry: Entry) {
     const names = scheduleMemberIds(entry.data.authorIds).map(id => members.find(member => member.id === id)?.name);
     if (names.length && names.every(Boolean)) return names.join(', ');
@@ -925,7 +938,7 @@ export default function Home(){
 
         {page === 'home' && <HomeDashboard
           today={today} me={{ id: user?.id ?? 'demo', name: currentName }} profiles={profiles}
-          tasks={tasks} scrums={of('scrum')} upcoming={upcoming} recent={recent} kindLabels={labels}
+          tasks={tasks} scrums={scrums} upcoming={upcoming} recent={recent} kindLabels={labels}
           onAdd={open} onOpen={openEntry} onOpenCalendar={() => navigate('calendar')} onOpenJobs={() => navigate('jobs')}
           onOpenPlan={view => navigate('plan', { plan: view === 'scrum' ? view : null })}
           onToggleTask={task => void update(task, { ...task.data, status: task.data.status === '완료' ? '할 일' : '완료' })}
@@ -976,27 +989,30 @@ export default function Home(){
               {!tasks.some(task => task.data.status === status) && <div className="column-empty">등록된 할 일이 없어요.</div>}
             </section>)}
           </div> : <div className="scrum-feed">
-            {of('scrum').slice().reverse().map(scrum => <article className="panel" key={scrum.id}>
-              <div className="panel-head scrum-card-head">
-                <div className="row-identity">
-                  <span className="avatar">{scrum.data.author?.charAt(0) || 'M'}</span>
-                  <div><h3>{scrum.title}</h3><small>{scrum.data.author}</small></div>
+            {Array.from(scrumColumns.values(), ({ member, entries }) => <section className="scrum-column" key={member.id} aria-label={`${member.name}의 스크럼`}>
+              <header className="row-identity scrum-column-head">
+                <ProfileAvatar name={member.name} src={member.avatarUrl} />
+                <h3>{member.name}</h3>
+              </header>
+              {entries.map(scrum => <article className="panel" key={scrum.id}>
+                <div className="panel-head scrum-card-head">
+                  <h4>{scrum.title}</h4>
+                  <div className="scrum-card-controls">
+                    {ownsEntry(scrum) && <div className="scrum-card-actions">
+                      <button type="button" className="text-button scrum-edit-action" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
+                        <Pencil size={14} aria-hidden="true" />수정하기
+                      </button>
+                      <button type="button" className="text-button scrum-delete-action" onClick={() => openScrumAction(scrum, 'scrum-delete')}>
+                        <Trash2 size={14} aria-hidden="true" />삭제
+                      </button>
+                    </div>}
+                    {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
+                  </div>
                 </div>
-                <div className="scrum-card-controls">
-                  {ownsEntry(scrum) && <div className="scrum-card-actions">
-                    <button type="button" className="text-button scrum-edit-action" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
-                      <Pencil size={14} aria-hidden="true" />수정하기
-                    </button>
-                    <button type="button" className="text-button scrum-delete-action" onClick={() => openScrumAction(scrum, 'scrum-delete')}>
-                      <Trash2 size={14} aria-hidden="true" />삭제
-                    </button>
-                  </div>}
-                  {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
-                </div>
-              </div>
-              <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? update : undefined} />
-            </article>)}
-            {!of('scrum').length && <div className="panel"><Empty text="오늘의 첫 스크럼을 남겨 보세요." /></div>}
+                <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? update : undefined} />
+              </article>)}
+              {!entries.length && <div className="panel"><Empty text="작성한 스크럼이 없어요." /></div>}
+            </section>)}
           </div>}
         </>}
 
@@ -1208,7 +1224,8 @@ export default function Home(){
        {(modal === 'event' || modal === 'event-edit') && <ScheduleFields initialDate={today} existingEvent={editingEvent}
          members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
        {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
-       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy} /> : <label>메모<textarea name="note" defaultValue={editingEvent?.data.note} maxLength={5000}/></label>}
+       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy}
+         previous={modal === 'scrum' && selected?.kind === 'scrum' ? selected : undefined} /> : <label>메모<textarea name="note" defaultValue={editingEvent?.data.note} maxLength={5000}/></label>}
        <button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button>
      </form>}
    </section>

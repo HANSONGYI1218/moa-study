@@ -383,7 +383,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .empty p { font-size: 13px; }
 .dashboard-grid, .calendar-layout, .agent-layout { display: grid; gap: 16px; align-items: start; }
 .dashboard-grid { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
-.dashboard-column, .scrum-feed { display: grid; gap: 16px; min-width: 0; }
+.dashboard-column, .scrum-feed, .scrum-column { display: grid; gap: 16px; min-width: 0; }
 .task-row, .activity-row, .schedule-row {
   display: flex;
   gap: 11px;
@@ -450,6 +450,10 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .task-status-select > select { width: 100%; padding-inline-start: 23px; }
 .task-status-dot { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .column-empty { padding: 20px 6px; text-align: center; color: var(--muted); font-size: 12px; }
+.scrum-feed { grid-auto-flow: column; grid-auto-columns: minmax(min(100%, 320px), 1fr); overflow-x: auto; }
+.scrum-column { align-content: start; }
+.scrum-column-head { padding: 0 2px; }
+.scrum-column-head h3, .scrum-card-head h4 { overflow-wrap: anywhere; }
 .scrum-card-head { align-items: flex-start; flex-wrap: wrap; }
 .scrum-card-controls, .scrum-card-actions, .confirmation-actions { display: flex; align-items: center; gap: 9px; }
 .scrum-card-controls { flex-direction: column; align-items: flex-end; gap: 4px; margin-inline-start: auto; }
@@ -460,6 +464,8 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .scrum-body > div { background: var(--surface-subtle); padding: 11px; border-radius: 7px; }
 .scrum-field-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; }
 .scrum-field-title > svg { flex-shrink: 0; color: var(--accent-ink); }
+.scrum-yesterday-field { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
+.scrum-yesterday-field > textarea { display: block; width: 100%; margin-top: 5px; }
 .scrum-body p { white-space: pre-wrap; margin-top: 3px; font-size: 13px; }
 .scrum-checklist { display: grid; gap: 2px; margin: 5px 0 0; padding: 0; list-style: none; }
 .scrum-checklist label { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 4px 0; font-weight: 400; }
@@ -741,6 +747,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .resource-author .avatar { width: 24px; height: 24px; font-size: 11px; }
 .avatar { overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar > svg { width: 55%; height: 55%; }
 .profile-photo { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
 .profile-photo > .avatar { width: 66px; height: 66px; font-size: 24px; }
 .profile-photo small { display: block; margin-top: 3px; }

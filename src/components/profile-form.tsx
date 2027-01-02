@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { Camera } from 'lucide-react';
+import { Camera, UserRound } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { displayName } from '@/lib/workspace-profiles';
 
@@ -10,8 +10,8 @@ const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 
 export function ProfileAvatar({ name, src }: { name: string; src?: string }) {
   const [failed, setFailed] = useState<string>();
-  return <span className="avatar" aria-hidden="true">
-    {src && failed !== src ? <img src={src} alt="" decoding="async" onError={() => setFailed(src)} /> : Array.from(name)[0]?.toUpperCase() || 'M'}
+  return <span className="avatar" aria-hidden="true" title={name}>
+    {src && failed !== src ? <img src={src} alt="" decoding="async" onError={() => setFailed(src)} /> : <UserRound aria-hidden="true" />}
   </span>;
 }
 

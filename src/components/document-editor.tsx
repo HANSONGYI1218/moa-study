@@ -29,7 +29,9 @@ function readDraft(key: string): DocumentDraft | undefined {
 }
 
 const storedFilePrefix = 'moa-file:';
-const editDate = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
+const editDateTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
 const documentFileTypes = new Set([
   'application/pdf', 'image/png', 'image/jpeg', 'text/plain', 'text/markdown',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -251,7 +253,7 @@ export default function DocumentEditor({
       </div>
       <div className="document-block-editor">
         <div className="document-last-edit">
-          <p>{lastEditedBy} · <time dateTime={lastEditedAt}>{editDate.format(new Date(lastEditedAt))}</time> 편집</p>
+          <p>{lastEditedBy} · <time dateTime={lastEditedAt}>{editDateTime.format(new Date(lastEditedAt))}</time> 편집</p>
           {canEdit && <small className="document-save-status" role="status">
             {!uploads && saveStatus === '저장됨' && <Check size={14} aria-hidden="true" />}
             {uploads ? '파일 올리는 중…' : saveStatus}

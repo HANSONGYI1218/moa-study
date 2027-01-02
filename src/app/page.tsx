@@ -20,7 +20,7 @@ import { LOUNGE, type Room, isDeletedRoom, isMessage, isRoom, roomOf, upsert, us
 import ScheduleFields from '@/components/schedule-fields';
 import ScrumBody, { ScrumFields } from '@/components/scrum-fields';
 import { editedScrumData } from '@/lib/scrum';
-import { jobDeadlineDateTime, relatedDocumentIds } from '@/lib/job';
+import { jobDeadlineDateTime, jobRecruitmentStages, relatedDocumentIds } from '@/lib/job';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
@@ -388,6 +388,9 @@ export default function Home(){
      if (data.url && !safeUrl(data.url)) throw Error('http 또는 https 주소를 입력해 주세요.');
      if (kind === 'job') {
        if (data.companySite && !safeUrl(data.companySite)) throw Error('회사 홈페이지에 http 또는 https 주소를 입력해 주세요.');
+       if (data.recruitmentSource && !safeUrl(data.recruitmentSource)) throw Error('채용 단계 출처에 http 또는 https 주소를 입력해 주세요.');
+       data.recruitmentStages = jobRecruitmentStages(data.recruitmentStages).join('\n');
+       if (data.recruitmentStages !== jobRecruitmentStages(original?.data.recruitmentStages).join('\n')) data.recruitmentStage = '';
        const time = normalizeScheduleTime(data.deadlineTime);
        if (data.deadlineTime && !time) throw Error('마감시간을 23:59처럼 입력해 주세요.');
        if (time && !data.deadline) throw Error('마감시간과 함께 마감일을 입력해 주세요.');
@@ -962,7 +965,7 @@ export default function Home(){
           orderKey={jobOrderKey} demo={demo} busy={busy}
           onSelect={selectJob} onSelectAuthor={author => updateView({ author, item: null })} canEdit={ownsEntry}
           onEdit={job => { if (ownsEntry(job)) { selectJob(job); setSelected(job); setModal('job-edit'); } }}
-          onStatusChange={(job, status) => { if (ownsEntry(job)) void update(job, { ...job.data, status }); }}
+          onStageChange={(job, recruitmentStage) => { if (ownsEntry(job)) void update(job, { ...job.data, recruitmentStage }); }}
           onOpenDocument={openEntry} onChangeDocumentLink={changeDocumentLink}
           onUpload={(job, category, file) => void upload(file, job.id, category)} onDownload={file => void download(file)} />}
 

@@ -7,7 +7,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, Calenda
 import JobCompanyIcon from '@/components/job-company-icon';
 import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
-import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
+import { jobDeadlineCountdown, jobDeadlineDateTime, jobRecruitmentStages } from '@/lib/job';
 import { attachmentAccept, daysUntil, safeUrl, type Entry } from '@/lib/model';
 import styles from './job-board.module.css';
 
@@ -68,19 +68,33 @@ function StatusBadge({ job }: { job: Entry }) {
   return <span className={`status-pill ${tone}`}><span aria-hidden="true" />{name}</span>;
 }
 
-function JobProgress({ job }: { job: Entry }) {
-  const current = jobStatuses.indexOf(jobStatus(job));
+function JobProgress({ job, busy, onChange }: { job: Entry; busy: boolean; onChange?: (stage: string) => void }) {
+  const stages = jobRecruitmentStages(job.data.recruitmentStages);
+  const source = safeUrl(job.data.recruitmentSource);
+  const selected = job.data.recruitmentStage ?? '';
+  const current = /^\d+$/.test(selected) && Number(selected) < stages.length ? Number(selected) : -1;
   return <section className={styles.detailSection} aria-label="지원 진행">
-    <h3>지원 단계</h3>
-    <ol className={styles.progress} role="list" aria-label="지원 진행 단계">
-      {jobStatuses.map(({ name }, index) => <li key={name} aria-current={index === current ? 'step' : undefined}
-        data-passed={index < current}>
-        <span className={styles.stepMarker} aria-hidden="true">
-          {index < current && <Check size={14} strokeWidth={2.5} />}
-        </span>
-        <span>{name}</span>
-      </li>)}
-    </ol>
+    <div className={styles.progressHeader}>
+      <h3>지원 단계</h3>
+      {onChange && stages.length > 0 && <select aria-label="현재 단계" value={current < 0 ? '' : String(current)}
+        disabled={busy} onChange={event => onChange(event.target.value)}>
+        <option value="">현재 단계 선택</option>
+        {stages.map((stage, index) => <option value={index} key={index}>{stage}</option>)}
+      </select>}
+    </div>
+    {stages.length ? <>
+      <ol className={styles.progress} role="list" aria-label="회사 채용 단계">
+        {stages.map((name, index) => <li key={index} aria-current={index === current ? 'step' : undefined} data-passed={index < current}>
+          <span className={styles.stepMarker} aria-hidden="true">
+            {index < current ? <Check size={14} strokeWidth={2.5} /> : index + 1}
+          </span>
+          <span>{name}</span>
+        </li>)}
+      </ol>
+      {source && <a className={`text-button ${styles.progressSource}`} href={source} target="_blank" rel="noreferrer">
+        채용 단계 출처<ArrowUpRight size={13} aria-hidden="true" />
+      </a>}
+    </> : <p className={styles.progressEmpty}>등록된 채용 단계가 없어요.</p>}
   </section>;
 }
 
@@ -124,6 +138,10 @@ export function JobForm({ entry, busy, onSubmit, onCancel }: {
     <label>진행 상태<select name="status" defaultValue={entry ? jobStatus(entry).name : undefined} disabled={busy}>
       {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
     </select></label>
+    <label>채용 단계<textarea name="recruitmentStages" defaultValue={entry?.data.recruitmentStages}
+      placeholder="공고에 나온 순서대로 한 줄에 한 단계씩 입력" maxLength={2000} disabled={busy} /></label>
+    <label>채용 단계 출처<input name="recruitmentSource" type="url" defaultValue={entry?.data.recruitmentSource}
+      placeholder="https://" disabled={busy} /></label>
     <label>메모<textarea name="note" defaultValue={entry?.data.note} maxLength={5000} disabled={busy} /></label>
     <div className={styles.formActions}>
       <button type="button" className="button secondary" onClick={onCancel} disabled={busy}>취소</button>
@@ -172,7 +190,7 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
 }
 
 export default function JobBoard({ jobs, members, currentUserId, selectedId, authorId, today, files, documents, renderDocumentContributors, orderKey, demo, busy,
-  onSelect, onSelectAuthor, canEdit, onEdit, onStatusChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
+  onSelect, onSelectAuthor, canEdit, onEdit, onStageChange, onUpload, onDownload, onOpenDocument, onChangeDocumentLink }: {
   jobs: Entry[];
   members: Member[];
   currentUserId: string;
@@ -189,7 +207,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
   onSelectAuthor: (authorId: string) => void;
   canEdit: (entry: Entry) => boolean;
   onEdit: (entry: Entry) => void;
-  onStatusChange: (entry: Entry, status: string) => void;
+  onStageChange: (entry: Entry, stage: string) => void;
   onUpload: (entry: Entry, category: JobAttachmentCategory, file: File) => void;
   onDownload: (entry: Entry) => void;
   onOpenDocument: (document: Entry) => void;
@@ -217,7 +235,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
   const source = active ? safeUrl(active.data.url) : undefined;
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
-  const preparing = active && jobStatus(active).name === '준비 중';
 
   function moveJob(id: string, targetId: string, after: boolean) {
     const visibleIds = visible.map(job => job.id);
@@ -318,31 +335,23 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
               <JobCompanyIcon job={active} size={29} />
               <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
             </div>
-            {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
-              <Pencil size={12} aria-hidden="true" />공고 수정
-            </button>}
             <h2>{active.title}</h2>
             {source && <a className={`text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
               원문 열기<ArrowUpRight size={14} aria-hidden="true" />
             </a>}
-          </div>
-          <section className={styles.detailSection} aria-label="공고 정보">
-            <h3>정보</h3>
-            <div className={styles.details}>
+            <div className={styles.detailActions}>
+              {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
+                <Pencil size={12} aria-hidden="true" />공고 수정
+              </button>}
               <div className={styles.deadlineCard}>
-                <div><small><CalendarDays size={15} aria-hidden="true" />마감일</small><Deadline job={active} today={today} /></div>
+                <small><CalendarDays size={14} aria-hidden="true" />마감일</small>
+                <Deadline job={active} today={today} />
                 {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
               </div>
-              {editable ? <label className={preparing ? styles.preparingCard : undefined}>진행 상태
-                <select className={preparing ? styles.preparingSelect : undefined} disabled={busy}
-                  value={jobStatus(active).name} onChange={event => onStatusChange(active, event.target.value)}>
-                  {jobStatuses.map(status => <option key={status.name}>{status.name}</option>)}
-                </select>
-              </label> : <div className={preparing ? styles.preparingCard : undefined}><small>진행 상태</small><StatusBadge job={active} /></div>}
             </div>
-            {active.data.note && <div className={styles.note}><h4>메모</h4><p>{active.data.note}</p></div>}
-          </section>
-          <JobProgress job={active} />
+          </div>
+          {active.data.note && <p className={styles.jobMemo}>{active.data.note}</p>}
+          <JobProgress job={active} busy={busy} onChange={editable ? stage => onStageChange(active, stage) : undefined} />
           <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>

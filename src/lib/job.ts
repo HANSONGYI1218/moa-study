@@ -9,6 +9,10 @@ export function jobDeadlineCountdown(deadline: string, today: string) {
   return days > 0 ? `D-${days}` : days === 0 ? 'D-Day' : '마감';
 }
 
+export function jobRecruitmentStages(value = '') {
+  return value.split(/\r?\n/).map(stage => stage.trim()).filter(Boolean);
+}
+
 export function relatedDocumentIds({ data }: Entry) {
   try {
     const ids: unknown = JSON.parse(data.documentIds ?? '[]');

@@ -185,7 +185,7 @@
 
 .relatedColumn { display: grid; gap: 8px; min-width: 0; }
 .relatedColumn .sourceLink {
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 3px;
   padding: 7px 16px;
   color: light-dark(#000, var(--ink));

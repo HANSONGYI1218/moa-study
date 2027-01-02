@@ -24,7 +24,10 @@
   align-items: start;
   gap: var(--column-gap);
 }
-.listPane { padding: 14px; }
+.listPane {
+  padding-block: 14px;
+  padding-inline: max(0px, calc(15px - var(--list-scrollbar-gutter, 0px)));
+}
 .detailPane { min-width: 0; }
 .workbench { display: grid; gap: var(--column-gap); align-items: start; }
 .jobSidebar { min-width: 0; padding: 15px; }
@@ -245,7 +248,7 @@
   .back { display: inline-flex; margin-bottom: 10px; }
 }
 @media (max-width: 520px) {
-  .jobSidebar, .relatedPane { padding: 13px; }
+  .listPane, .jobSidebar, .relatedPane { padding: 13px; }
   .formRow { gap: 8px; }
 }
 @media (min-width: 901px) {

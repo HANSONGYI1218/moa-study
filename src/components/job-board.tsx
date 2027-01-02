@@ -29,6 +29,22 @@ type JobAttachmentCategory = (typeof attachmentGroups)[number]['name'];
 const jobStatus = (job: Entry) => jobStatuses.find(status => status.name === job.data.status) ?? jobStatuses[0];
 const attachmentCategory = (file: Entry) => file.data.category === '자기소개서' ? '자소서' : file.data.category;
 
+function fitListPadding(pane: HTMLElement | null) {
+  if (!pane) return;
+
+  const updatePadding = () => {
+    const styles = getComputedStyle(pane);
+    const borders = parseFloat(styles.borderLeftWidth) + parseFloat(styles.borderRightWidth);
+    const gutter = Math.max(0, (pane.offsetWidth - pane.clientWidth - borders) / 2);
+    pane.style.setProperty('--list-scrollbar-gutter', `${gutter}px`);
+  };
+
+  updatePadding();
+  const observer = new ResizeObserver(updatePadding);
+  observer.observe(pane);
+  return () => observer.disconnect();
+}
+
 function readJobOrder(key: string) {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -266,7 +282,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
   }
 
   const board = <Tabs.Panel value={activeAuthorId} className={`${styles.board}${selected ? ` ${styles.opened}` : ''}`}>
-    <section className={`panel ${styles.listPane}`} aria-label="공고 목록">
+    <section className={`panel ${styles.listPane}`} aria-label="공고 목록" ref={fitListPadding}>
       <div className="panel-head"><h3>공고 목록</h3><span className="count">{visible.length}</span></div>
       <div className={styles.filters}>
         <div className="search"><Search size={16} aria-hidden="true" />

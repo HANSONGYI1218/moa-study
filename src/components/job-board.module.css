@@ -35,7 +35,7 @@
 .filters > select { --select-inset: 8px; font-size: 12px; }
 .filters > select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 .jobList, .fileList { list-style: none; margin: 0; padding: 0; }
-.jobList { display: grid; gap: 5px; }
+.jobList { display: grid; gap: 8px; }
 .jobCard { position: relative; min-width: 0; }
 .jobCard[data-dragging='true'] { opacity: .5; }
 .jobCard[data-drop]::after {
@@ -47,19 +47,21 @@
   background: var(--accent);
   pointer-events: none;
 }
-.jobCard[data-drop='before']::after { top: -3px; }
-.jobCard[data-drop='after']::after { bottom: -3px; }
+.jobCard[data-drop='before']::after { top: -5px; }
+.jobCard[data-drop='after']::after { bottom: -5px; }
 .jobRow {
   display: grid;
   gap: 5px;
   width: 100%;
   padding: 10px 11px;
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px #0002;
   text-align: left;
 }
 .jobRow:hover { background: var(--surface-subtle); }
-.jobRow[aria-pressed='true'] { border-color: var(--border); background: var(--accent-soft); }
+.jobRow[aria-pressed='true'] { background: var(--accent-soft); }
 .identity, .detailCompany { display: flex; gap: 9px; min-width: 0; }
 .identity { align-items: flex-start; }
 .identity > span:last-child { min-width: 0; }

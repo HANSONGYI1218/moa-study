@@ -249,7 +249,7 @@
   .formRow { gap: 8px; }
 }
 @media (min-width: 901px) {
-  .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-gutter: stable; }
+  .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-gutter: stable both-edges; }
   @container job-board (min-width: calc(589px + clamp(232px, 22vw, 320px))) {
     .board {
       /* Match both side columns to the original related-documents width. */

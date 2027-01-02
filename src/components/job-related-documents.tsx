@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { CircleMinus, Files, FileText, Plus, Search } from 'lucide-react';
 import { relatedDocumentIds } from '@/lib/job';
 import { documentRootId, type Entry } from '@/lib/model';
@@ -18,6 +19,8 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, ren
 }) {
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
+  const [unlinkDocument, setUnlinkDocument] = useState<Entry | null>(null);
+  const cancelUnlink = useRef<HTMLButtonElement>(null);
   const documentByRoot = new Map(documents.map(document => [documentRootId(document), document]));
   const linkedIds = new Set(relatedDocumentIds(job));
   const linked = Array.from(linkedIds, id => documentByRoot.get(id)).filter(document => document !== undefined);
@@ -30,6 +33,11 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, ren
   function togglePicker() {
     setQuery('');
     setPicking(open => !open);
+  }
+
+  async function confirmUnlink() {
+    if (!unlinkDocument || busy) return;
+    if (await onChange(documentRootId(unlinkDocument), false)) setUnlinkDocument(null);
   }
 
   return <section className={`panel ${styles.relatedPane}`} aria-label="관련 문서">
@@ -66,10 +74,29 @@ export default function JobRelatedDocuments({ job, documents, canEdit, busy, ren
           {renderContributors(document)}
         </button>
         {canEdit && <button type="button" className={`icon-button ${styles.unlinkDocument}`} title="연결 해제"
-          aria-label={`${document.title} 연결 해제`} disabled={busy} onClick={() => void onChange(documentRootId(document), false)}>
+          aria-label={`${document.title} 연결 해제`} disabled={busy} onClick={() => setUnlinkDocument(document)}>
           <CircleMinus size={15} aria-hidden="true" />
         </button>}
       </li>)}
     </ul> : !picking && <p className={styles.relatedEmpty}>연결된 문서가 없어요.</p>}
+
+    <AlertDialog.Root open={unlinkDocument !== null} onOpenChange={open => { if (!open && !busy) setUnlinkDocument(null); }}>
+      <AlertDialog.Portal>
+        <AlertDialog.Viewport className="modal-overlay">
+          <AlertDialog.Popup className="modal" initialFocus={cancelUnlink}>
+            <div className="panel-head"><AlertDialog.Title>문서 연결 해제</AlertDialog.Title></div>
+            <AlertDialog.Description>
+              이 공고에서 ‘{unlinkDocument?.title}’ 문서의 연결을 해제할까요?
+            </AlertDialog.Description>
+            <div className="confirmation-actions">
+              <AlertDialog.Close ref={cancelUnlink} className="button secondary" disabled={busy}>취소</AlertDialog.Close>
+              <button type="button" className="button danger" onClick={confirmUnlink} disabled={busy}>
+                {busy ? '해제 중…' : '연결 해제'}
+              </button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Viewport>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   </section>;
 }

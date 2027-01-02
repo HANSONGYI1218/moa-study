@@ -10,6 +10,7 @@ import ProfileForm, { ProfileAvatar } from '@/components/profile-form';
 import { displayName, useWorkspaceProfiles } from '@/lib/workspace-profiles';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
 import ResourceBoard from '@/components/resource-board';
+import DocumentCardMenu from '@/components/document-card-menu';
 import type { DocumentDraft } from '@/components/document-editor';
 import JobBoard, { JobForm } from '@/components/job-board';
 import JobCompanyIcon from '@/components/job-company-icon';
@@ -23,7 +24,7 @@ import { jobDeadlineDateTime, relatedDocumentIds } from '@/lib/job';
 import { normalizeScheduleTime, scheduleCategory, scheduleCategoryTones, scheduleDates, scheduleEndDate, scheduleMemberIds, scheduleTone } from '@/lib/schedule';
 import ThemeToggle from '@/components/theme-toggle';
 import { supabase } from '@/lib/supabase';
-import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentRootId, documentVersion, safeUrl, untitledDocumentTitle } from '@/lib/model';
+import { attachmentAccept, type Entry, type Kind, uid, dateKey, demoEntries, documentDraftKey, documentRootId, documentVersion, safeUrl, untitledDocumentTitle } from '@/lib/model';
 const DocumentEditor = dynamic(() => import('@/components/document-editor'), {
   ssr: false,
   loading: () => <section className="panel editor" role="status">편집기를 불러오는 중이에요…</section>,
@@ -577,6 +578,28 @@ export default function Home(){
      setBusy(false);
    }
  }
+ async function deleteDocument(root: Entry) {
+   if (!ownsEntry(root)) return false;
+   if (supabase) {
+     const { error } = await supabase.rpc('delete_document', { wid: root.workspace_id, root_id: root.id });
+     if (error) {
+       say('문서를 삭제하지 못했어요. 다시 시도해 주세요.');
+       return false;
+     }
+   }
+   try { localStorage.removeItem(documentDraftKey(root, user?.id)); } catch { /* Browser storage can be unavailable. */ }
+   setItems(current => current.flatMap(entry => {
+     if (entry.workspace_id !== root.workspace_id) return [entry];
+     if (entry.kind === 'document' && documentRootId(entry) === root.id) return [];
+     if (entry.kind !== 'job') return [entry];
+     const ids = relatedDocumentIds(entry);
+     if (!ids.includes(root.id)) return [entry];
+     return [{ ...entry, data: { ...entry.data, documentIds: JSON.stringify(ids.filter(id => id !== root.id)) } }];
+   }));
+   if (supabase) void load(root.workspace_id);
+   say('문서를 삭제했어요.');
+   return true;
+ }
  async function saveDoc(document: Entry, draft: DocumentDraft) {
    const root = documentRootId(document);
    const rootDocument = documentRoots.get(root);
@@ -1048,9 +1071,9 @@ export default function Home(){
           {visibleDocs.length ? <ul className="document-grid" role="list">
             {visibleDocs.slice().reverse().map(doc => {
               const rootId = documentRootId(doc);
+              const root = documentRoots.get(rootId);
               const linkedJobs = jobsByDocument.get(rootId);
-              return <li className="document-tile" key={rootId}>
-                <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
+              const card = <button type="button" className="panel document-card" onClick={() => docOpen(doc)}>
                   <span className="document-card-header">
                     <span className="tile-icon violet"><FileText size={19} aria-hidden="true" /></span>
                     <span className="pill">{resourceCategory(doc.data.subject)}</span>
@@ -1064,7 +1087,9 @@ export default function Home(){
                       <ParticipantAvatars members={documentParticipants(doc)} label="편집 참여자" />
                     </span>
                   </span>
-                </button>
+                </button>;
+              return <li className="document-tile" key={rootId}>
+                {root && ownsEntry(root) ? <DocumentCardMenu card={card} title={doc.title} onDelete={() => deleteDocument(root)} /> : card}
                 {linkedJobs && <div className="panel document-job-links" role="group" aria-label={`${doc.title} 연결된 공고`}>
                   <strong className="document-job-links-heading">연결된 공고</strong>
                   {linkedJobs.map(job => <button className="document-job-link" key={job.id} type="button" onClick={() => showEvent(job)}>
@@ -1145,7 +1170,7 @@ export default function Home(){
        </div>
      </> : <p>공유 모드에 연결하면 멤버를 초대할 수 있어요.</p>) : modal === 'scrum-delete' ? (selected?.kind === 'scrum' ? <>
        <p>‘{selected.title}’ 스크럼을 삭제할까요?</p>
-       <div className="scrum-delete-actions">
+       <div className="confirmation-actions">
          <button type="button" className="button secondary" onClick={() => setModal(null)} disabled={modalBusy}>취소</button>
          <button type="button" className="button danger" onClick={deleteScrum} disabled={modalBusy}>{busy ? '삭제 중…' : '삭제하기'}</button>
        </div>

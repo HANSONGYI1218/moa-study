@@ -238,7 +238,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 }
 .action-menu-item[data-highlighted] { background: var(--surface-subtle); outline: none; }
 .action-menu-item[data-disabled] { color: var(--muted); opacity: .6; cursor: default; }
-.account-menu-signout { color: var(--warning-ink); }
+.account-menu-signout, .action-menu-danger { color: var(--warning-ink); }
 .account-menu-separator { height: 1px; margin: 3px 4px; background: var(--border); }
 .nav-group { margin: 6px 0 15px; }
 .nav-label { padding: 0 10px 7px; color: var(--sidebar-muted); font-size: 11px; font-weight: 600; }
@@ -451,11 +451,11 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .task-status-dot { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .column-empty { padding: 20px 6px; text-align: center; color: var(--muted); font-size: 12px; }
 .scrum-card-head { align-items: flex-start; flex-wrap: wrap; }
-.scrum-card-controls, .scrum-card-actions, .scrum-delete-actions { display: flex; align-items: center; gap: 9px; }
+.scrum-card-controls, .scrum-card-actions, .confirmation-actions { display: flex; align-items: center; gap: 9px; }
 .scrum-card-controls { flex-direction: column; align-items: flex-end; gap: 4px; margin-inline-start: auto; }
 .scrum-card-actions .scrum-edit-action { color: var(--muted); }
 .scrum-card-actions .scrum-delete-action { color: var(--warning-ink); }
-.scrum-delete-actions { justify-content: flex-end; }
+.confirmation-actions { justify-content: flex-end; }
 .scrum-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); padding-top: 13px; gap: 12px; }
 .scrum-body > div { background: var(--surface-subtle); padding: 11px; border-radius: 7px; }
 .scrum-field-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; }
@@ -521,6 +521,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .document-card-footer time { flex-shrink: 0; }
 .document-card-credit { display: inline-flex; align-items: center; gap: 6px; }
 .document-card > strong, .document-card-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.document-delete-description { overflow-wrap: anywhere; }
 .document-job-links { position: absolute; z-index: 3; inset: 100% 0 auto; visibility: hidden; padding: 6px; max-height: 240px; overflow: auto; box-shadow: var(--shadow); }
 .document-tile:is(:hover, :focus-within) > .document-job-links { visibility: visible; }
 .document-job-links-heading { display: block; padding: 4px 7px; color: var(--muted); font-size: 11px; }

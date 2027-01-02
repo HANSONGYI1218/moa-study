@@ -8,7 +8,7 @@ import { useCreateBlockNote } from '@blocknote/react';
 import { ArrowUp, Check } from 'lucide-react';
 import '@blocknote/mantine/style.css';
 import { resourceCategories, resourceCategory } from '@/lib/resource-categories';
-import { documentRootId, documentVersion, safeUrl, uid, type Entry } from '@/lib/model';
+import { documentDraftKey, documentVersion, safeUrl, uid, type Entry } from '@/lib/model';
 import { supabase } from '@/lib/supabase';
 
 export type DocumentDraft = {
@@ -55,7 +55,7 @@ export default function DocumentEditor({
   onSave: (draft: DocumentDraft) => Promise<void>;
   onNotice: (message: string) => void;
 }) {
-  const draftKey = `moa-document-draft:${userId ?? 'demo'}:${source.workspace_id}:${documentRootId(source)}`;
+  const draftKey = documentDraftKey(source, userId);
   const [restoredDraft] = useState(() => canEdit ? readDraft(draftKey) : undefined);
   const [title, setTitle] = useState(restoredDraft?.title ?? (source.data.untitled === 'true' ? '' : source.title));
   const [subject, setSubject] = useState(resourceCategory(restoredDraft?.subject ?? source.data.subject));

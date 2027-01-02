@@ -339,16 +339,18 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
             </div>
           </div>
           {active.data.note && <p className={styles.jobMemo}>{active.data.note}</p>}
-          {source && <a className={`text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
-            원문 열기<ArrowUpRight size={14} aria-hidden="true" />
-          </a>}
           <JobProgress job={active} busy={busy} onChange={editable ? stage => onStageChange(active, stage) : undefined} />
           <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />
         </section>
-        <JobRelatedDocuments key={active.id} job={active} documents={documents} canEdit={!!editable}
-          busy={busy} renderContributors={renderDocumentContributors}
-          onOpen={onOpenDocument} onChange={(rootId, linked) => onChangeDocumentLink(active, rootId, linked)} />
+        <div className={styles.relatedColumn}>
+          {source && <a className={`panel text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
+            원문 열기<ArrowUpRight size={14} aria-hidden="true" />
+          </a>}
+          <JobRelatedDocuments key={active.id} job={active} documents={documents} canEdit={!!editable}
+            busy={busy} renderContributors={renderDocumentContributors}
+            onOpen={onOpenDocument} onChange={(rootId, linked) => onChangeDocumentLink(active, rootId, linked)} />
+        </div>
       </div> : <section className={`panel ${styles.emptyDetail}`} aria-label="공고 상세">
         <span className="tile-icon violet"><BriefcaseBusiness size={20} aria-hidden="true" /></span>
         <div><h3>공고 상세</h3><p>{authorJobs.length ? '검색 조건을 바꿔 공고를 찾아보세요.' : '공고가 등록되면 상세와 지원 서류를 이곳에서 볼 수 있어요.'}</p></div>

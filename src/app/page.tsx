@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
-import { Menu as AccountMenu } from '@base-ui/react/menu';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2, Hexagon, Ellipsis } from 'lucide-react';
+import { Menu as ActionMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
 import MemberStack, { type Member } from '@/components/member-stack';
@@ -870,24 +870,24 @@ export default function Home(){
         <div className="profile">
           <ProfileAvatar name={currentName} src={currentAvatar} />
           <strong className="profile-name">{currentName}</strong>
-          <AccountMenu.Root modal={false}>
-            <AccountMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
+          <ActionMenu.Root modal={false}>
+            <ActionMenu.Trigger className="icon-button account-menu-trigger" aria-label="환경설정" title="환경설정" disabled={modalBusy}>
               <Settings size={16} aria-hidden="true" />
-            </AccountMenu.Trigger>
-            <AccountMenu.Portal>
-              <AccountMenu.Positioner className="action-menu-positioner" side="top" align="end" sideOffset={6}>
-                <AccountMenu.Popup className="action-menu" aria-label="환경설정">
-                  <AccountMenu.Item className="action-menu-item" onClick={() => setModal('profile')}>
+            </ActionMenu.Trigger>
+            <ActionMenu.Portal>
+              <ActionMenu.Positioner className="action-menu-positioner" side="top" align="end" sideOffset={6}>
+                <ActionMenu.Popup className="action-menu" aria-label="환경설정">
+                  <ActionMenu.Item className="action-menu-item" onClick={() => setModal('profile')}>
                     <UserRound size={16} aria-hidden="true" />프로필 수정
-                  </AccountMenu.Item>
-                  <AccountMenu.Separator className="account-menu-separator" />
-                  <AccountMenu.Item className="action-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
+                  </ActionMenu.Item>
+                  <ActionMenu.Separator className="account-menu-separator" />
+                  <ActionMenu.Item className="action-menu-item account-menu-signout" onClick={signOut} disabled={!user || modalBusy}>
                     <LogOut size={16} aria-hidden="true" />로그아웃
-                  </AccountMenu.Item>
-                </AccountMenu.Popup>
-              </AccountMenu.Positioner>
-            </AccountMenu.Portal>
-          </AccountMenu.Root>
+                  </ActionMenu.Item>
+                </ActionMenu.Popup>
+              </ActionMenu.Positioner>
+            </ActionMenu.Portal>
+          </ActionMenu.Root>
         </div>
       </div>
     </aside>
@@ -998,15 +998,25 @@ export default function Home(){
                 <div className="panel-head scrum-card-head">
                   <h4>{scrum.title}</h4>
                   <div className="scrum-card-controls">
-                    {ownsEntry(scrum) && <div className="scrum-card-actions">
-                      <button type="button" className="text-button scrum-edit-action" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
-                        <Pencil size={14} aria-hidden="true" />수정하기
-                      </button>
-                      <button type="button" className="text-button scrum-delete-action" onClick={() => openScrumAction(scrum, 'scrum-delete')}>
-                        <Trash2 size={14} aria-hidden="true" />삭제
-                      </button>
-                    </div>}
                     {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
+                    {ownsEntry(scrum) && <ActionMenu.Root modal={false}>
+                      <ActionMenu.Trigger className="icon-button scrum-menu-trigger" aria-label="스크럼 메뉴" title="스크럼 메뉴">
+                        <Hexagon size={20} aria-hidden="true" />
+                        <Ellipsis size={13} aria-hidden="true" />
+                      </ActionMenu.Trigger>
+                      <ActionMenu.Portal>
+                        <ActionMenu.Positioner className="action-menu-positioner" align="end" sideOffset={6}>
+                          <ActionMenu.Popup className="action-menu" aria-label="스크럼 관리">
+                            <ActionMenu.Item className="action-menu-item" onClick={() => openScrumAction(scrum, 'scrum-edit')}>
+                              <Pencil size={16} aria-hidden="true" />수정하기
+                            </ActionMenu.Item>
+                            <ActionMenu.Item className="action-menu-item action-menu-danger" onClick={() => openScrumAction(scrum, 'scrum-delete')}>
+                              <Trash2 size={16} aria-hidden="true" />삭제
+                            </ActionMenu.Item>
+                          </ActionMenu.Popup>
+                        </ActionMenu.Positioner>
+                      </ActionMenu.Portal>
+                    </ActionMenu.Root>}
                   </div>
                 </div>
                 <ScrumBody entry={scrum} onSave={ownsEntry(scrum) ? update : undefined} />

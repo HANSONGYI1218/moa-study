@@ -29,6 +29,7 @@ const DocumentEditor = dynamic(() => import('@/components/document-editor'), {
   ssr: false,
   loading: () => <section className="panel editor" role="status">편집기를 불러오는 중이에요…</section>,
 });
+const DocumentCardPreview = dynamic(() => import('@/components/document-card-preview'), { ssr: false });
 const nav=[['home','대시보드',LayoutDashboard],['jobs','공고 보드',BriefcaseBusiness],['plan','플랜 & 스크럼',CircleCheck],['calendar','캘린더',CalendarDays],['resources','자료실',Library],['documents','문서',FileText],['chat','채팅',MessagesSquare],['agent','AI 메이트',Sparkles]] as const;
 type Page=typeof nav[number][0];
 type ViewParams = Partial<Record<'page' | 'item' | 'plan' | 'month' | 'room' | 'author' | 'space', string | null>>;
@@ -1110,7 +1111,7 @@ export default function Home(){
                     <span className="pill">{resourceCategory(doc.data.subject)}</span>
                   </span>
                   <strong>{doc.title}</strong>
-                  <small className="document-card-excerpt">{doc.data.content?.trim() || '내용 없음'}</small>
+                  <DocumentCardPreview markdown={doc.data.content} />
                   <span className="document-card-footer">
                     <time dateTime={doc.created_at}>{new Date(doc.created_at).toLocaleDateString('ko-KR')}</time>
                     <span className="document-card-credit">

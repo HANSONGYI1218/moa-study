@@ -70,14 +70,16 @@ function StatusBadge({ job }: { job: Entry }) {
 
 function JobProgress({ job, busy, onChange }: { job: Entry; busy: boolean; onChange?: (stage: string) => void }) {
   const stages = jobRecruitmentStages(job.data.recruitmentStages);
-  const selected = job.data.recruitmentStage ?? '';
-  const current = /^\d+$/.test(selected) && Number(selected) < stages.length ? Number(selected) : -1;
+  const selected = job.data.recruitmentStage;
+  const index = Number(selected);
+  const hasSavedStage = Number.isInteger(index) && index >= 0 && index < stages.length;
+  const current = selected === 'none' ? -1 : (hasSavedStage ? index : 0);
   return <section className={styles.detailSection} aria-label="지원 진행">
     <div className={styles.progressHeader}>
       <h3>지원 단계</h3>
-      {onChange && stages.length > 0 && <select aria-label="현재 단계" value={current < 0 ? '' : String(current)}
+      {onChange && stages.length > 0 && <select aria-label="현재 단계" value={current < 0 ? 'none' : String(current)}
         disabled={busy} onChange={event => onChange(event.target.value)}>
-        <option value="">현재 단계 선택</option>
+        <option value="none">현재 단계 미지정</option>
         {stages.map((stage, index) => <option value={index} key={index}>{stage}</option>)}
       </select>}
     </div>

@@ -19,5 +19,5 @@ export default function JobCompanyIcon({ job, size = 24 }: { job: Entry; size?: 
   const favicon = domain === 'ringnet.co.kr' ? 'https://ringnet.co.kr/upload/favicon.ico' : undefined;
 
   return <SiteIcon url={site ?? ''} favicon={favicon} size={size} className="job-company-icon"
-    fallback={<BriefcaseBusiness size={Math.min(size, 19)} />} />;
+    fallback={<BriefcaseBusiness size={size} />} />;
 }

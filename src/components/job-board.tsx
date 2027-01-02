@@ -322,7 +322,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
           <div className={styles.detailHeader}>
             <div className={styles.detailHeading}>
               <div className={styles.detailCompany}>
-                <JobCompanyIcon job={active} size={29} />
+                <JobCompanyIcon job={active} />
                 <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
               </div>
               <h2>{active.title}</h2>

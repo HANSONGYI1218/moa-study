@@ -8,7 +8,7 @@ import JobCompanyIcon from '@/components/job-company-icon';
 import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
 import { jobDeadlineCountdown, jobDeadlineDateTime, jobRecruitmentStages } from '@/lib/job';
-import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
+import { attachmentAccept, daysUntil, safeUrl, type Entry } from '@/lib/model';
 import styles from './job-board.module.css';
 
 const jobStatuses = [
@@ -223,6 +223,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
   const source = active ? safeUrl(active.data.url) : undefined;
   const editable = active && canEdit(active);
   const deadline = active?.data.deadline;
+  const remainingDays = deadline ? daysUntil(deadline, today) : -1;
 
   function moveJob(id: string, targetId: string, after: boolean) {
     const visibleIds = visible.map(job => job.id);
@@ -330,7 +331,8 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
               </button>}
               <div className={styles.deadlineCard} role="group" aria-label="채용 마감">
                 <Deadline job={active} today={today} />
-                {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
+                {deadline && <strong className={styles.countdown} data-expired={deadline < today}
+                  data-soon={remainingDays >= 0 && remainingDays <= 10}>{jobDeadlineCountdown(deadline, today)}</strong>}
               </div>
             </div>
           </div>

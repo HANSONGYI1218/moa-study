@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  scrollbar-gutter: stable;
   --bg: #f5f5fa;
   --surface: #fff;
   --surface-subtle: #f9f8fd;

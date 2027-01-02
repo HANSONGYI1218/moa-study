@@ -164,7 +164,7 @@
 
 .relatedColumn { display: grid; gap: 8px; min-width: 0; }
 .relatedColumn .sourceLink {
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: 3px;
   padding: 7px 16px;
   color: light-dark(#000, var(--ink));
@@ -174,7 +174,7 @@
 .relatedPane h3 svg, .relatedIcon { color: var(--accent-ink); }
 .documentPicker { display: grid; gap: 8px; margin-bottom: 12px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
 .documentPicker :global(.search) { flex-basis: auto; }
-.documentPicker .relatedList { max-height: 270px; overflow: auto; }
+.documentPicker .relatedList { max-height: 270px; overflow: auto; scrollbar-gutter: stable; }
 .relatedList { margin: 0; padding: 0; list-style: none; }
 .relatedList > li { position: relative; isolation: isolate; display: flex; align-items: center; gap: 4px; padding-block: 4px; }
 .relatedList > li + li { border-top: 1px solid var(--border); }
@@ -222,7 +222,7 @@
   .formRow { gap: 8px; }
 }
 @media (min-width: 901px) {
-  .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-gutter: stable; }
   @container job-board (min-width: calc(589px + clamp(232px, 22vw, 320px))) {
     .board {
       /* Match both side columns to the original related-documents width. */

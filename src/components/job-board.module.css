@@ -84,21 +84,18 @@
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
-.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; block-size: 112px; gap: 6px 10px; }
-.detailHeading { display: grid; align-self: stretch; grid-template-rows: auto 1fr; gap: 4px; min-width: 0; }
+.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-block-size: 112px; gap: 6px 10px; }
+.detailHeading { display: grid; align-content: start; gap: 10px; min-width: 0; }
 .detailHeading h2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  align-self: start;
+  max-inline-size: 23em;
   font-size: 18px;
   line-height: 1.4;
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .detailCompany { align-items: center; }
 .detailCompany .company { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.detailActions { display: grid; align-self: start; justify-items: end; gap: 7px; }
+.detailActions { display: grid; align-self: start; justify-items: end; gap: 12px; }
 .detailHeader .editJob { min-height: 27px; gap: 4px; padding: 4px 7px; font-size: 11px; }
 .deadlineCard { display: grid; justify-items: end; gap: 2px; text-align: end; }
 .deadlineCard > :is(time, span) { font-size: 12px; font-weight: 600; }

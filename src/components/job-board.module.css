@@ -70,7 +70,7 @@
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
-.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
+.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
 .detailHeading { display: grid; gap: 4px; min-width: 0; }
 .detailHeading h2 { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .jobSidebar .sourceLink {

@@ -33,7 +33,6 @@
 .filters :global(.search):has(input:focus-visible) { border-color: var(--muted); }
 .filters input:focus-visible { outline: none; }
 .filters > select { --select-inset: 8px; font-size: 12px; }
-.filters > select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 .jobList, .fileList { list-style: none; margin: 0; padding: 0; }
 .jobList { display: grid; gap: 8px; }
 .jobCard { position: relative; min-width: 0; }
@@ -68,16 +67,14 @@
 .company { color: var(--muted); font-weight: 600; }
 .rowMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
 .rowMeta time { text-align: end; }
-.rowDeadline { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 5px; }
-.rowCountdown { color: var(--accent-ink); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
 .detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
 .detailHeader h2 { grid-column: 1; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
-.sourceLink { grid-column: 1; justify-self: start; }
+.sourceLink { display: inline-flex; align-items: center; gap: 3px; margin-top: 6px; }
 .detailCompany { align-items: center; }
-.detailActions { grid-area: 1 / 2 / span 3; display: grid; justify-items: end; gap: 7px; }
+.detailActions { grid-area: 1 / 2 / span 2; display: grid; justify-items: end; gap: 7px; }
 .detailHeader .editJob { min-height: 27px; gap: 4px; padding: 4px 7px; font-size: 11px; }
 .deadlineCard { display: grid; justify-items: end; gap: 2px; text-align: end; }
 .deadlineCard time { font-weight: 600; }
@@ -133,16 +130,23 @@
 .progress li[data-passed='true'] .stepMarker { border-color: var(--accent-ink); color: var(--accent-ink); }
 .progress li[aria-current='step'] { color: var(--accent-ink); font-weight: 700; }
 .progress li[aria-current='step'] .stepMarker { border-color: var(--accent-ink); background: var(--accent-soft); }
-.progressSource { display: inline-flex; align-items: center; gap: 3px; margin-top: 5px; }
 .progressEmpty { color: var(--muted); font-size: 12px; }
 .fileGroups { display: grid; gap: 8px; }
 .fileGroup { min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
 .fileGroup h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; }
 .fileGroup h4 > svg { flex-shrink: 0; color: var(--accent-ink); }
-.fileGroup > p { margin-top: 7px; color: var(--muted); font-size: 12px; }
-.fileGroup .fileAdd { position: relative; width: 100%; margin: 8px 0 0; cursor: pointer; }
-.fileAdd:has(input:focus-visible) { outline: 2px solid var(--accent-outline); outline-offset: 2px; }
-.fileGroup .fileAdd[data-disabled='true'] { opacity: .55; cursor: not-allowed; }
+.fileGroup label.fileAdd {
+  position: relative;
+  width: 100%;
+  margin: 8px 0 0;
+  border: 1px dashed color-mix(in srgb, var(--border) 70%, var(--surface));
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.fileGroup label.fileAdd:hover { background: var(--surface-subtle); }
+.fileAdd:has(input:focus-visible) { outline: 1px solid var(--muted); outline-offset: 2px; }
+.fileGroup label.fileAdd[data-disabled='true'] { background: var(--surface); opacity: .55; cursor: not-allowed; }
 .fileList > li + li { border-top: 1px solid var(--border); }
 .file { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 6px 2px; text-align: left; }
 .file:hover { color: var(--accent-ink); }

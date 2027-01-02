@@ -8,7 +8,7 @@ import JobCompanyIcon from '@/components/job-company-icon';
 import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
 import { jobDeadlineCountdown, jobDeadlineDateTime, jobRecruitmentStages } from '@/lib/job';
-import { attachmentAccept, daysUntil, safeUrl, type Entry } from '@/lib/model';
+import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
 import styles from './job-board.module.css';
 
 const jobStatuses = [
@@ -70,7 +70,6 @@ function StatusBadge({ job }: { job: Entry }) {
 
 function JobProgress({ job, busy, onChange }: { job: Entry; busy: boolean; onChange?: (stage: string) => void }) {
   const stages = jobRecruitmentStages(job.data.recruitmentStages);
-  const source = safeUrl(job.data.recruitmentSource);
   const selected = job.data.recruitmentStage ?? '';
   const current = /^\d+$/.test(selected) && Number(selected) < stages.length ? Number(selected) : -1;
   return <section className={styles.detailSection} aria-label="지원 진행">
@@ -82,36 +81,25 @@ function JobProgress({ job, busy, onChange }: { job: Entry; busy: boolean; onCha
         {stages.map((stage, index) => <option value={index} key={index}>{stage}</option>)}
       </select>}
     </div>
-    {stages.length ? <>
-      <ol className={styles.progress} role="list" aria-label="회사 채용 단계">
-        {stages.map((name, index) => <li key={index} aria-current={index === current ? 'step' : undefined} data-passed={index < current}>
-          <span className={styles.stepMarker} aria-hidden="true">
-            {index < current ? <Check size={14} strokeWidth={2.5} /> : index + 1}
-          </span>
-          <span>{name}</span>
-        </li>)}
-      </ol>
-      {source && <a className={`text-button ${styles.progressSource}`} href={source} target="_blank" rel="noreferrer">
-        채용 단계 출처<ArrowUpRight size={13} aria-hidden="true" />
-      </a>}
-    </> : <p className={styles.progressEmpty}>등록된 채용 단계가 없어요.</p>}
+    {stages.length ? <ol className={styles.progress} role="list" aria-label="회사 채용 단계">
+      {stages.map((name, index) => <li key={index} aria-current={index === current ? 'step' : undefined} data-passed={index < current}>
+        <span className={styles.stepMarker} aria-hidden="true">
+          {index < current ? <Check size={14} strokeWidth={2.5} /> : index + 1}
+        </span>
+        <span>{name}</span>
+      </li>)}
+    </ol> : <p className={styles.progressEmpty}>등록된 채용 단계가 없어요.</p>}
   </section>;
 }
 
-function Deadline({ job, today, showCountdown = false }: { job: Entry; today: string; showCountdown?: boolean }) {
+function Deadline({ job, today, showTimePlaceholder = false }: { job: Entry; today: string; showTimePlaceholder?: boolean }) {
   const { deadline, deadlineTime } = job.data;
   if (!deadline) return <span>상시 채용</span>;
 
-  const date = <time dateTime={jobDeadlineDateTime(job)} className={deadline < today ? 'overdue' : undefined}>
-    {deadline}{deadlineTime && ` ${deadlineTime}`}
+  const time = deadlineTime || (showTimePlaceholder ? '시간 미정' : '');
+  return <time dateTime={jobDeadlineDateTime(job)} className={deadline < today ? 'overdue' : undefined}>
+    {deadline}{time && ` ${time}`}
   </time>;
-  if (showCountdown) {
-    const days = daysUntil(deadline, today);
-    if (days >= 0 && days <= 10) return <span className={styles.rowDeadline}>
-      {date}<span className={styles.rowCountdown}>{jobDeadlineCountdown(deadline, today)}</span>
-    </span>;
-  }
-  return date;
 }
 
 export function JobForm({ entry, busy, onSubmit, onCancel }: {
@@ -174,8 +162,8 @@ function ApplicationFiles({ files, uploadDisabled, demo, onUpload, onDownload }:
               </button>
             </li>;
           })}
-        </ul> : <p>첨부 파일 없음</p>}
-        {name !== '기타' && <label className={`button secondary compact ${styles.fileAdd}`} data-disabled={uploadDisabled}>
+        </ul> : null}
+        {name !== '기타' && <label className={`button compact ${styles.fileAdd}`} data-disabled={uploadDisabled}>
           <Upload size={15} aria-hidden="true" />파일 추가
           <input className="sr-only" type="file" aria-label={`${name} 파일 추가`} accept={attachmentAccept} disabled={uploadDisabled}
             onChange={event => {
@@ -315,7 +303,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
                 <JobCompanyIcon job={job} />
                 <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
               </span>
-              <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} showCountdown /></span>
+              <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} showTimePlaceholder /></span>
             </button>}
             onMoveUp={index > 0 ? () => moveJob(job.id, visible[index - 1].id, false) : undefined}
             onMoveDown={index < visible.length - 1 ? () => moveJob(job.id, visible[index + 1].id, true) : undefined} />
@@ -336,9 +324,6 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
               <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
             </div>
             <h2>{active.title}</h2>
-            {source && <a className={`text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
-              원문 열기<ArrowUpRight size={14} aria-hidden="true" />
-            </a>}
             <div className={styles.detailActions}>
               {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
                 <Pencil size={12} aria-hidden="true" />공고 수정
@@ -350,6 +335,9 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
             </div>
           </div>
           {active.data.note && <p className={styles.jobMemo}>{active.data.note}</p>}
+          {source && <a className={`text-button ${styles.sourceLink}`} href={source} target="_blank" rel="noreferrer">
+            원문 열기<ArrowUpRight size={14} aria-hidden="true" />
+          </a>}
           <JobProgress job={active} busy={busy} onChange={editable ? stage => onStageChange(active, stage) : undefined} />
           <ApplicationFiles key={active.id} files={files.filter(file => file.data.parent === active.id).reverse()}
             demo={demo} uploadDisabled={demo || busy} onUpload={(category, file) => onUpload(active, category, file)} onDownload={onDownload} />

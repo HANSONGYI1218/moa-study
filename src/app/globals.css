@@ -87,6 +87,7 @@ button { color: inherit; background: none; border: 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 a { color: var(--accent-ink); text-decoration: none; }
 :focus-visible { outline: 2px solid var(--accent-outline); outline-offset: 3px; }
+:is(select, .schedule-date-trigger):focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { line-height: 1.35; letter-spacing: -.5px; }
 h3 { font-size: 16px; }
@@ -429,7 +430,6 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .toolbar select { min-width: 115px; }
 .category-toolbar .search:has(input:focus-visible) { border-color: var(--muted); }
 .category-toolbar .search input:focus-visible { outline: none; }
-.category-toolbar select:focus-visible { outline: 1px solid var(--muted); outline-offset: 1px; }
 .list-panel { padding: 0; overflow: hidden; }
 .table-scroll { overflow-x: auto; }
 .data-table { border-collapse: collapse; width: 100%; min-width: 550px; text-align: left; }
@@ -862,7 +862,7 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .schedule-date-trigger > span { flex: 1; white-space: nowrap; }
 .schedule-date-trigger > svg { flex: 0 0 auto; color: var(--muted); }
 .schedule-date-trigger:hover, .schedule-date-trigger[data-popup-open] { border-color: var(--muted); }
-.schedule-date-time :is(button, input):focus-visible { outline-color: var(--muted); }
+.schedule-time-input:focus-visible { outline-color: var(--muted); }
 .schedule-date-positioner { z-index: 65; }
 .schedule-date-popup, .schedule-member-popup {
   max-height: var(--available-height);

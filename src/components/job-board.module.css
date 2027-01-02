@@ -112,7 +112,7 @@
 .countdown { color: var(--accent-ink); font-size: var(--countdown-size); line-height: 1.3; white-space: nowrap; }
 .countdown[data-soon='true'] { color: var(--red-ink); }
 .countdown[data-expired='true'] { color: var(--muted); font-size: 16px; }
-.jobMemo { margin-top: 6px; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+.jobMemo { margin-top: 10px; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
 .back { display: none; }
 .detailSection { padding-block: 13px; border-top: 1px solid var(--border); }
 .jobSidebar > .detailSection:first-of-type { margin-top: 12px; }

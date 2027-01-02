@@ -84,7 +84,7 @@
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
-.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-block-size: 112px; gap: 6px 10px; }
+.detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
 .detailHeading { display: grid; align-content: start; gap: 10px; min-width: 0; }
 .detailHeading h2 {
   max-inline-size: 23em;
@@ -95,12 +95,21 @@
 }
 .detailCompany { align-items: center; }
 .detailCompany .company { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.detailActions { display: grid; align-self: start; justify-items: end; gap: 12px; }
+.detailActions { display: grid; grid-template-rows: 27px auto; align-self: start; justify-items: end; gap: 12px; }
 .detailHeader .editJob { min-height: 27px; gap: 4px; padding: 4px 7px; font-size: 11px; }
-.deadlineCard { display: grid; justify-items: end; gap: 2px; text-align: end; }
+.deadlineCard {
+  --countdown-size: clamp(19px, 2vw, 24px);
+  display: grid;
+  grid-row: 2;
+  grid-template-rows: auto calc(var(--countdown-size) * 1.3);
+  align-items: start;
+  justify-items: end;
+  gap: 2px;
+  text-align: end;
+}
 .deadlineCard > :is(time, span) { font-size: 12px; font-weight: 600; }
 .deadlineCard > span { color: var(--muted); }
-.countdown { color: var(--accent-ink); font-size: clamp(19px, 2vw, 24px); line-height: 1.3; white-space: nowrap; }
+.countdown { color: var(--accent-ink); font-size: var(--countdown-size); line-height: 1.3; white-space: nowrap; }
 .countdown[data-soon='true'] { color: var(--red-ink); }
 .countdown[data-expired='true'] { color: var(--muted); font-size: 16px; }
 .jobMemo { margin-top: 6px; color: var(--muted); font-size: 13px; white-space: pre-wrap; }

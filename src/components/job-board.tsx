@@ -360,7 +360,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
     </div>
   </Tabs.Panel>;
 
-  return <Tabs.Root value={activeAuthorId} onValueChange={id => {
+  return <Tabs.Root className={styles.jobBoard} value={activeAuthorId} onValueChange={id => {
     if (typeof id !== 'string' || id === activeAuthorId) return;
     setQuery('');
     setFilter('전체');

@@ -15,15 +15,18 @@
 }
 .authorTab:hover { background: var(--surface-subtle); color: var(--ink); }
 .authorTab[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent-ink); }
+.jobBoard { container: job-board / inline-size; }
 .board {
+  --base-list-width: clamp(232px, 22vw, 320px);
+  --column-gap: 14px;
   display: grid;
-  grid-template-columns: clamp(232px, 22vw, 320px) minmax(0, 1fr);
+  grid-template-columns: var(--base-list-width) minmax(0, 1fr);
   align-items: start;
-  gap: 14px;
+  gap: var(--column-gap);
 }
 .listPane { padding: 14px; }
-.detailPane { min-width: 0; container: job-detail / inline-size; }
-.workbench { display: grid; gap: 14px; align-items: start; }
+.detailPane { min-width: 0; }
+.workbench { display: grid; gap: var(--column-gap); align-items: start; }
 .jobSidebar { min-width: 0; padding: 15px; }
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-bottom: 12px; }
 .filters :global(.search) { gap: 5px; padding-inline: 7px; }
@@ -161,9 +164,9 @@
 
 .relatedColumn { display: grid; gap: 8px; min-width: 0; }
 .relatedColumn .sourceLink {
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 3px;
-  padding: 7px 12px;
+  padding: 7px 16px;
   color: light-dark(#000, var(--ink));
 }
 .sourceLink:hover { background: var(--surface-subtle); }
@@ -220,8 +223,13 @@
 }
 @media (min-width: 901px) {
   .listPane { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; }
-}
-@container job-detail (min-width: 575px) {
-  .workbench { grid-template-columns: minmax(0, 1fr) clamp(242px, 38cqw, 390px); }
-  .relatedColumn { position: sticky; top: 12px; }
+  @container job-board (min-width: calc(589px + clamp(232px, 22vw, 320px))) {
+    .board {
+      /* Match both side columns to the original related-documents width. */
+      --side-width: clamp(242px, calc((100cqw - var(--base-list-width) - var(--column-gap)) * .38), 390px);
+      grid-template-columns: var(--side-width) minmax(0, 1fr);
+    }
+    .workbench { grid-template-columns: minmax(0, 1fr) var(--side-width); }
+    .relatedColumn { position: sticky; top: 12px; }
+  }
 }

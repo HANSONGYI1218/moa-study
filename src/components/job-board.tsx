@@ -3,7 +3,7 @@
 import { useState, type DragEvent, type FormEventHandler, type ReactElement, type ReactNode } from 'react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Tabs } from '@base-ui/react/tabs';
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, CalendarDays, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BriefcaseBusiness, Check, Download, FileText, FolderOpen, Link2, Pencil, PenLine, Search, Upload } from 'lucide-react';
 import JobCompanyIcon from '@/components/job-company-icon';
 import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
@@ -343,8 +343,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
               {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
                 <Pencil size={12} aria-hidden="true" />공고 수정
               </button>}
-              <div className={styles.deadlineCard}>
-                <small><CalendarDays size={14} aria-hidden="true" />마감일</small>
+              <div className={styles.deadlineCard} role="group" aria-label="채용 마감">
                 <Deadline job={active} today={today} />
                 {deadline && <strong className={styles.countdown} data-expired={deadline < today}>{jobDeadlineCountdown(deadline, today)}</strong>}
               </div>

@@ -304,7 +304,10 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
           <JobOrderMenu trigger={<button type="button" className={styles.jobRow} aria-pressed={job.id === active?.id} onClick={() => onSelect(job)}>
               <span className={styles.identity}>
                 <JobCompanyIcon job={job} />
-                <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
+                <span>
+                  <small className={styles.company}>{job.data.company || '회사명 미등록'}</small>
+                  <strong title={job.title}>{job.title}</strong>
+                </span>
               </span>
               <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} showTimePlaceholder /></span>
             </button>}
@@ -327,7 +330,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
                 <JobCompanyIcon job={active} />
                 <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
               </div>
-              <h2>{active.title}</h2>
+              <h2 title={active.title}>{active.title}</h2>
             </div>
             <div className={styles.detailActions}>
               {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>

@@ -8,7 +8,7 @@ import JobCompanyIcon from '@/components/job-company-icon';
 import JobRelatedDocuments from '@/components/job-related-documents';
 import type { Member } from '@/components/member-stack';
 import { jobDeadlineCountdown, jobDeadlineDateTime } from '@/lib/job';
-import { attachmentAccept, safeUrl, type Entry } from '@/lib/model';
+import { attachmentAccept, daysUntil, safeUrl, type Entry } from '@/lib/model';
 import styles from './job-board.module.css';
 
 const jobStatuses = [
@@ -84,11 +84,20 @@ function JobProgress({ job }: { job: Entry }) {
   </section>;
 }
 
-function Deadline({ job, today }: { job: Entry; today: string }) {
+function Deadline({ job, today, showCountdown = false }: { job: Entry; today: string; showCountdown?: boolean }) {
   const { deadline, deadlineTime } = job.data;
-  return deadline ? <time dateTime={jobDeadlineDateTime(job)} className={deadline < today ? 'overdue' : undefined}>
+  if (!deadline) return <span>상시 채용</span>;
+
+  const date = <time dateTime={jobDeadlineDateTime(job)} className={deadline < today ? 'overdue' : undefined}>
     {deadline}{deadlineTime && ` ${deadlineTime}`}
-  </time> : <span>상시 채용</span>;
+  </time>;
+  if (showCountdown) {
+    const days = daysUntil(deadline, today);
+    if (days >= 0 && days <= 10) return <span className={styles.rowDeadline}>
+      {date}<span className={styles.rowCountdown}>{jobDeadlineCountdown(deadline, today)}</span>
+    </span>;
+  }
+  return date;
 }
 
 export function JobForm({ entry, busy, onSubmit, onCancel }: {
@@ -289,7 +298,7 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
                 <JobCompanyIcon job={job} />
                 <span><small className={styles.company}>{job.data.company || '회사명 미등록'}</small><strong>{job.title}</strong></span>
               </span>
-              <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} /></span>
+              <span className={styles.rowMeta}><StatusBadge job={job} /><Deadline job={job} today={today} showCountdown /></span>
             </button>}
             onMoveUp={index > 0 ? () => moveJob(job.id, visible[index - 1].id, false) : undefined}
             onMoveDown={index < visible.length - 1 ? () => moveJob(job.id, visible[index + 1].id, true) : undefined} />

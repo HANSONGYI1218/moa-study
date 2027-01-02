@@ -54,7 +54,6 @@
   gap: 5px;
   width: 100%;
   padding: 10px 11px;
-  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 2px 6px #0002;
@@ -69,6 +68,8 @@
 .company { color: var(--muted); font-weight: 600; }
 .rowMeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; }
 .rowMeta time { text-align: end; }
+.rowDeadline { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 5px; }
+.rowCountdown { color: var(--accent-ink); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .board .preparingBadge { background: transparent; color: var(--red-ink); padding-inline: 0; }
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 

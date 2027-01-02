@@ -320,11 +320,13 @@ export default function JobBoard({ jobs, members, currentUserId, selectedId, aut
             <ArrowLeft size={16} aria-hidden="true" />공고 목록
           </button>
           <div className={styles.detailHeader}>
-            <div className={styles.detailCompany}>
-              <JobCompanyIcon job={active} size={29} />
-              <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
+            <div className={styles.detailHeading}>
+              <div className={styles.detailCompany}>
+                <JobCompanyIcon job={active} size={29} />
+                <p className={styles.company}>{active.data.company || '회사명 미등록'}</p>
+              </div>
+              <h2>{active.title}</h2>
             </div>
-            <h2>{active.title}</h2>
             <div className={styles.detailActions}>
               {editable && <button type="button" className={`button secondary ${styles.editJob}`} onClick={() => onEdit(active)}>
                 <Pencil size={12} aria-hidden="true" />공고 수정

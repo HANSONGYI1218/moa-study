@@ -71,7 +71,8 @@
 .emptyList { padding: 14px 3px; color: var(--muted); font-size: 13px; }
 
 .detailHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 10px; }
-.detailHeader h2 { grid-column: 1; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.detailHeading { display: grid; gap: 4px; min-width: 0; }
+.detailHeading h2 { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .jobSidebar .sourceLink {
   display: flex;
   align-items: center;
@@ -82,7 +83,7 @@
   color: light-dark(#000, var(--ink));
 }
 .detailCompany { align-items: center; }
-.detailActions { grid-area: 1 / 2 / span 2; display: grid; justify-items: end; gap: 7px; }
+.detailActions { display: grid; justify-items: end; gap: 7px; }
 .detailHeader .editJob { min-height: 27px; gap: 4px; padding: 4px 7px; font-size: 11px; }
 .deadlineCard { display: grid; justify-items: end; gap: 2px; text-align: end; }
 .deadlineCard time { font-weight: 600; }

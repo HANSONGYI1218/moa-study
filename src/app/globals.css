@@ -479,8 +479,6 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .scrum-body > div { background: var(--surface-subtle); padding: 11px; border-radius: 7px; }
 .scrum-field-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 700; }
 .scrum-field-title > svg { flex-shrink: 0; color: var(--accent-ink); }
-.scrum-yesterday-field { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
-.scrum-yesterday-field > textarea { display: block; width: 100%; margin-top: 5px; }
 .scrum-body p { white-space: pre-wrap; margin-top: 3px; font-size: 13px; }
 .scrum-checklist { display: grid; gap: 2px; margin: 5px 0 0; padding: 0; list-style: none; }
 .scrum-checklist label { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 4px 0; font-weight: 400; }

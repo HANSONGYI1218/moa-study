@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2, EllipsisVertical } from 'lucide-react';
 import { Menu as ActionMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -128,6 +128,9 @@ export default function Home(){
  const editingJob = modal === 'job-edit' && selected?.kind === 'job' ? selected : undefined;
  const editingEvent = modal === 'event-edit' && selected?.kind === 'event' ? selected : undefined;
  const editingScrum = modal === 'scrum-edit' && selected?.kind === 'scrum' ? selected : undefined;
+ const newScrumDefaults = modal === 'scrum' && selected?.kind === 'scrum' ? {
+   yesterday: selected.data.today ?? '', yesterdayChecked: selected.data.todayChecked ?? '[]',
+ } : undefined;
  const isEditing = modal === 'job-edit' || modal === 'event-edit' || modal === 'scrum-edit';
  const editingEntry = editingJob ?? editingEvent ?? editingScrum;
  const say=(s:string)=>setNotice(s);
@@ -427,7 +430,7 @@ export default function Home(){
        setSelected(kind === 'event' ? saved : null);
        setModal(kind === 'event' ? 'event' : null);
      } else {
-       const saved = await add(kind, title, data);
+       const saved = await add(kind, title, newScrumDefaults ? editedScrumData(newScrumDefaults, data) : data);
        if (kind === 'job' && page === 'jobs') selectJob(saved);
      }
      if (kind === 'event' && page === 'calendar' && original?.data.date !== data.date) {
@@ -1001,7 +1004,7 @@ export default function Home(){
                     {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
                     {ownsEntry(scrum) && <ActionMenu.Root modal={false}>
                       <ActionMenu.Trigger className="icon-button scrum-menu-trigger" aria-label="스크럼 메뉴" title="스크럼 메뉴">
-                        <Menu size={20} aria-hidden="true" />
+                        <EllipsisVertical size={20} aria-hidden="true" />
                       </ActionMenu.Trigger>
                       <ActionMenu.Portal>
                         <ActionMenu.Positioner className="action-menu-positioner" align="end" sideOffset={6}>
@@ -1233,8 +1236,8 @@ export default function Home(){
        {(modal === 'event' || modal === 'event-edit') && <ScheduleFields initialDate={today} existingEvent={editingEvent}
          members={members} currentUserId={user?.id ?? 'demo'} refreshMembers={refreshProfiles} />}
        {modal === 'task' && <label>상태<TaskStatusSelect /></label>}
-       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields entry={editingScrum} disabled={busy}
-         previous={modal === 'scrum' && selected?.kind === 'scrum' ? selected : undefined} /> : <label>메모<textarea name="note" defaultValue={editingEvent?.data.note} maxLength={5000}/></label>}
+       {(modal === 'scrum' || modal === 'scrum-edit') ? <ScrumFields data={editingScrum?.data ?? newScrumDefaults} disabled={busy} />
+         : <label>메모<textarea name="note" defaultValue={editingEvent?.data.note} maxLength={5000}/></label>}
        <button className="button full" disabled={busy}>{busy?'저장 중…':'저장하기'}</button>
      </form>}
    </section>

@@ -194,9 +194,11 @@
 }
 .relatedDocument:hover { background: var(--accent-soft); }
 .relatedDocumentInfo { flex: 1; min-width: 0; }
-.relatedDocument :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.relatedDocumentInfo :is(strong, small) { display: block; line-height: 1.45; overflow-wrap: anywhere; }
+.relatedDocumentInfo strong { font-size: 12px; }
+.relatedDocumentInfo small { font-size: 11px; }
 .relatedDocument > svg { flex: 0 0 auto; }
-.relatedEmpty { color: var(--muted); font-size: 13px; padding: 4px 0; }
+.relatedEmpty { color: var(--muted); font-size: 12px; padding: 4px 0; }
 .relatedList .unlinkDocument { flex: 0 0 auto; color: var(--muted); }
 
 .linkField { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }

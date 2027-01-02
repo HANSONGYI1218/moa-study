@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, useCallback, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2, Hexagon, Ellipsis } from 'lucide-react';
+import { LayoutDashboard, BriefcaseBusiness, CalendarDays, Library, FileText, MessagesSquare, Sparkles, Plus, ArrowUpRight, Check, X, Search, ChevronLeft, ChevronRight, ChevronDown, Users, UserRound, Settings, LogOut, CircleCheck, Menu, CheckSquare, Columns3, Upload, Inbox, Copy, Pencil, Trash2 } from 'lucide-react';
 import { Menu as ActionMenu } from '@base-ui/react/menu';
 import type { User } from '@supabase/supabase-js';
 import Clover from '@/components/clover';
@@ -1001,8 +1001,7 @@ export default function Home(){
                     {scrum.data.date && <time className="pill" dateTime={scrum.data.date}>마감 날짜 {scrum.data.date}</time>}
                     {ownsEntry(scrum) && <ActionMenu.Root modal={false}>
                       <ActionMenu.Trigger className="icon-button scrum-menu-trigger" aria-label="스크럼 메뉴" title="스크럼 메뉴">
-                        <Hexagon size={20} aria-hidden="true" />
-                        <Ellipsis size={13} aria-hidden="true" />
+                        <Menu size={20} aria-hidden="true" />
                       </ActionMenu.Trigger>
                       <ActionMenu.Portal>
                         <ActionMenu.Positioner className="action-menu-positioner" align="end" sideOffset={6}>

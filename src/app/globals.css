@@ -474,7 +474,6 @@ button.workspace-label:hover small { color: var(--sidebar-ink); }
 .scrum-card-controls, .confirmation-actions { display: flex; align-items: center; gap: 9px; }
 .scrum-card-controls { gap: 12px; margin-inline-start: auto; }
 .scrum-menu-trigger { display: grid; place-items: center; color: var(--muted); }
-.scrum-menu-trigger > svg { grid-area: 1 / 1; }
 .confirmation-actions { justify-content: flex-end; }
 .scrum-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); padding-top: 13px; gap: 12px; }
 .scrum-body > div { background: var(--surface-subtle); padding: 11px; border-radius: 7px; }
